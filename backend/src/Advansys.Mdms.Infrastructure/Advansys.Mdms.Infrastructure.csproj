@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Advansys.Mdms.Application\Advansys.Mdms.Application.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data\Advansys.Data.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data.PostgreSql\Advansys.Data.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data.SqlServer\Advansys.Data.SqlServer.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data.Odbc\Advansys.Data.Odbc.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data.Oracle\Advansys.Data.Oracle.csproj" />
+  </ItemGroup>
+</Project>

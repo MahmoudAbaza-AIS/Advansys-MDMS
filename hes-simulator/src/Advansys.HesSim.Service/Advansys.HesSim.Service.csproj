@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>hessim</AssemblyName>
+    <RootNamespace>Advansys.HesSim</RootNamespace>
+    <!-- CA2007: ASP.NET Core has no synchronization context; ConfigureAwait(false) adds noise only. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data\Advansys.Data.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data.PostgreSql\Advansys.Data.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Mdms.Landing\Advansys.Mdms.Landing.csproj" />
+    <ProjectReference Include="..\..\..\backend\src\Advansys.Mdms.Domain\Advansys.Mdms.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Advansys.HesSim.Tests" />
+  </ItemGroup>
+</Project>

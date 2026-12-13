@@ -1,0 +1,362 @@
+@import './prototype.css';
+
+/* Vue glue — keep prototype look; responsive shell + collapsible nav */
+:root {
+  --shell-top: 58px;
+  --nav-width: 228px;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+body.nav-drawer-open {
+  overflow: hidden;
+}
+
+.shell,
+main#main {
+  background: var(--bg);
+}
+
+.chrome {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--bg);
+}
+
+/* Top bar lives inside sticky chrome — avoid double-sticky */
+.chrome .top {
+  position: relative;
+  top: auto;
+  height: auto;
+  min-height: 58px;
+  flex-wrap: wrap;
+  row-gap: 8px;
+  padding-block: 8px;
+}
+
+.skip-link {
+  position: absolute;
+  inset-inline-start: 0.75rem;
+  top: -3rem;
+  z-index: 1000;
+  padding: 0.5rem 0.75rem;
+  background: var(--ink);
+  color: var(--bg);
+  text-decoration: none;
+  border-radius: 6px;
+}
+.skip-link:focus {
+  top: 0.75rem;
+}
+
+.mock-banner {
+  background: var(--hi);
+  color: var(--warn);
+  border-bottom: 1px solid var(--line);
+  padding: 6px 16px;
+  font-size: 13px;
+}
+
+/* Always show sidebar toggle (desktop collapse + mobile drawer) */
+.menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.menu-icon {
+  line-height: 1;
+  font-size: 16px;
+}
+
+.shell {
+  grid-template-columns: var(--nav-width) minmax(0, 1fr);
+  min-height: calc(100vh - var(--shell-top));
+  transition: grid-template-columns 0.22s ease;
+}
+
+.shell > nav {
+  top: var(--shell-top);
+  height: calc(100vh - var(--shell-top));
+  width: var(--nav-width);
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s ease,
+    border-color 0.22s ease;
+}
+
+.shell.nav-collapsed {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+
+.shell.nav-collapsed > nav {
+  opacity: 0;
+  pointer-events: none;
+  border-right-color: transparent;
+  overflow: hidden;
+}
+
+/* RouterLink may still emit router-link-active; mirror prototype .on */
+.shell > nav a.router-link-active,
+.shell > nav a.on {
+  background: var(--card);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--red);
+}
+[dir='rtl'] .shell > nav a.router-link-active,
+[dir='rtl'] .shell > nav a.on {
+  box-shadow: inset -3px 0 0 var(--red);
+}
+
+.nav-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  top: var(--shell-top);
+  background: #0006;
+  z-index: 35;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+main#main {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.bidi-isolate {
+  unicode-bidi: isolate;
+}
+
+.static-note {
+  font-size: 13px;
+  color: var(--mut);
+  background: var(--hi);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+
+.user-menu {
+  position: relative;
+  flex: none;
+  max-width: min(230px, 42vw);
+}
+.user-menu summary {
+  list-style: none;
+  cursor: pointer;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  font-size: 13px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-menu summary::-webkit-details-marker {
+  display: none;
+}
+.user-menu[open] > div {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 42px;
+  min-width: 11rem;
+  z-index: 40;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow: 0 8px 24px #0002;
+}
+.user-menu a {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.public-layout {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--panel);
+}
+.sign-in-card {
+  width: min(24rem, 100%);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 24px;
+  box-shadow: 0 20px 60px #0002;
+}
+
+/* —— Responsive layout —— */
+@media (max-width: 1100px) {
+  .gsearch {
+    max-width: 280px;
+  }
+}
+
+@media (max-width: 900px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shell.nav-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shell > nav {
+    position: fixed;
+    inset-inline-start: 0;
+    top: var(--shell-top);
+    z-index: 40;
+    width: min(280px, 86vw);
+    height: calc(100vh - var(--shell-top));
+    transform: translateX(-102%);
+    opacity: 1;
+    pointer-events: auto;
+    border-right: 1px solid var(--line);
+    box-shadow: 4px 0 20px #0003;
+    transition: transform 0.22s ease;
+  }
+
+  .shell > nav.open {
+    transform: none;
+  }
+
+  [dir='rtl'] .shell > nav {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    transform: translateX(102%);
+    box-shadow: -4px 0 20px #0003;
+  }
+
+  [dir='rtl'] .shell > nav.open {
+    transform: none;
+  }
+
+  .bdate {
+    display: none;
+  }
+
+  .ph .acts {
+    margin-inline-start: 0;
+    width: 100%;
+  }
+
+  .tabs {
+    gap: 2px;
+  }
+
+  .tabs button {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 760px) {
+  .g4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filters {
+    align-items: stretch;
+  }
+
+  .filters input,
+  .filters select,
+  .filters .btn {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .facts {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .brand span {
+    display: none;
+  }
+
+  .gsearch {
+    display: none;
+  }
+
+  #who {
+    max-width: 120px;
+  }
+
+  .pill .lbl {
+    display: none;
+  }
+
+  .user-menu {
+    max-width: 36vw;
+  }
+
+  .ph h1 {
+    font-size: clamp(22px, 6vw, 30px);
+  }
+
+  .kpi .v {
+    font-size: 1.35rem;
+  }
+
+  main#main {
+    padding: 16px 12px 48px;
+  }
+}
+
+@media (max-width: 420px) {
+  .g6 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chrome .top {
+    gap: 8px;
+  }
+
+  #who {
+    max-width: 96px;
+  }
+}

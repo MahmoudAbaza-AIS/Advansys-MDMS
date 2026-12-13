@@ -1,0 +1,156 @@
+:root {
+  --adv-navy: #092055;
+  --adv-royal: #2050f0;
+  --adv-cyan: #00c0e0;
+  --adv-neutral: #efefef;
+  --adv-text: #1b2333;
+  font-family: Manrope, 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+  color: var(--adv-text);
+  background: var(--adv-neutral);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--adv-neutral);
+}
+
+.app-header {
+  background: var(--adv-navy);
+  color: #fff;
+  padding: 0.75rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 4px solid var(--adv-cyan);
+}
+
+.app-header h1 {
+  font-size: 1.25rem;
+  margin: 0;
+  font-weight: 700;
+}
+
+.app-header .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  font-size: 0.875rem;
+  opacity: 0.95;
+}
+
+.app-header .meta b {
+  color: var(--adv-cyan);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+main {
+  padding: 1rem 1.25rem 2rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0.75rem;
+}
+
+.tile {
+  background: #fff;
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--adv-royal);
+}
+
+.tile .label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #5a6378;
+}
+
+.tile .value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--adv-navy);
+}
+
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 1rem;
+}
+
+.panel {
+  background: #fff;
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.panel h2 {
+  font-size: 1rem;
+  margin: 0 0 0.75rem;
+  color: var(--adv-navy);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem 0.75rem;
+}
+
+.form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: #3a4357;
+}
+
+.form-grid .wide {
+  grid-column: 1 / -1;
+}
+
+.scenarios {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.scenario {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.scenario small {
+  color: #5a6378;
+}
+
+.dst {
+  font-size: 0.8rem;
+  color: #3a4357;
+}
+
+.error {
+  color: #b00020;
+}
+
+input[type='date'] {
+  font: inherit;
+  padding: 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="System.Data.Odbc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Advansys.Data\Advansys.Data.csproj" />
+  </ItemGroup>
+</Project>

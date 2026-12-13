@@ -1,0 +1,2 @@
+# Control page build output (npm run build in control-ui writes it here)
+src/Advansys.HesSim.Service/wwwroot/

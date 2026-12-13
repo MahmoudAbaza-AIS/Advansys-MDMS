@@ -1,0 +1,43 @@
+<Solution>
+  <Folder Name="/backend/" />
+  <Folder Name="/backend/src/">
+    <Project Path="backend/src/Advansys.Mdms.Api/Advansys.Mdms.Api.csproj" />
+    <Project Path="backend/src/Advansys.Mdms.Application/Advansys.Mdms.Application.csproj" />
+    <Project Path="backend/src/Advansys.Mdms.Domain/Advansys.Mdms.Domain.csproj" />
+    <Project Path="backend/src/Advansys.Mdms.Infrastructure/Advansys.Mdms.Infrastructure.csproj" />
+    <Project Path="backend/src/Advansys.Mdms.MockBilling/Advansys.Mdms.MockBilling.csproj" />
+    <Project Path="backend/src/Advansys.Mdms.Worker/Advansys.Mdms.Worker.csproj" />
+  </Folder>
+  <Folder Name="/backend/tests/">
+    <Project Path="backend/tests/Advansys.Mdms.Domain.Tests/Advansys.Mdms.Domain.Tests.csproj" />
+    <Project Path="backend/tests/Advansys.Mdms.Integration.Tests/Advansys.Mdms.Integration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/database/" />
+  <Folder Name="/database/tests/">
+    <Project Path="database/tests/Advansys.Mdms.Database.Tests/Advansys.Mdms.Database.Tests.csproj" />
+  </Folder>
+  <Folder Name="/database/tools/">
+    <Project Path="database/tools/Advansys.Mdms.DbModel/Advansys.Mdms.DbModel.csproj" />
+    <Project Path="database/tools/Advansys.Mdms.DbTool/Advansys.Mdms.DbTool.csproj" />
+  </Folder>
+  <Folder Name="/hes-simulator/" />
+  <Folder Name="/hes-simulator/src/">
+    <Project Path="hes-simulator/src/Advansys.HesSim.Service/Advansys.HesSim.Service.csproj" />
+  </Folder>
+  <Folder Name="/hes-simulator/tests/">
+    <Project Path="hes-simulator/tests/Advansys.HesSim.Tests/Advansys.HesSim.Tests.csproj" />
+  </Folder>
+  <Folder Name="/shared/" />
+  <Folder Name="/shared/src/">
+    <Project Path="shared/src/Advansys.Data.Odbc/Advansys.Data.Odbc.csproj" />
+    <Project Path="shared/src/Advansys.Data.Oracle/Advansys.Data.Oracle.csproj" />
+    <Project Path="shared/src/Advansys.Data.PostgreSql/Advansys.Data.PostgreSql.csproj" />
+    <Project Path="shared/src/Advansys.Data.SqlServer/Advansys.Data.SqlServer.csproj" />
+    <Project Path="shared/src/Advansys.Data/Advansys.Data.csproj" />
+    <Project Path="shared/src/Advansys.Mdms.Landing/Advansys.Mdms.Landing.csproj" />
+  </Folder>
+  <Folder Name="/shared/tests/">
+    <Project Path="shared/tests/Advansys.Data.Odbc.Tests/Advansys.Data.Odbc.Tests.csproj" />
+    <Project Path="shared/tests/Advansys.Data.Tests/Advansys.Data.Tests.csproj" />
+  </Folder>
+</Solution>

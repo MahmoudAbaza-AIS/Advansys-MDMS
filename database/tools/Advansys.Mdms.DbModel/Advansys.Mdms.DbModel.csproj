@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The logical model source lives in database/model (single source of truth); it is compiled here. -->
+  <ItemGroup>
+    <Compile Include="..\..\model\**\*.cs" Link="model\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

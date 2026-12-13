@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Advansys.Mdms.DbModel\Advansys.Mdms.DbModel.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data\Advansys.Data.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data.PostgreSql\Advansys.Data.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data.SqlServer\Advansys.Data.SqlServer.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+</Project>

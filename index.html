@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MDMS Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a utility operations console, calm and exact, like a control-room logbook.
+   IDEA: the meter register: every number traceable, every flag in its column.
+   PICTURE: the working console itself, live feed, quality-coded interval charts, exception queue.
+   COLOUR and TYPE: white ground, ink, red for exceptions, slate for water, amber for electricity; Source Serif titles, Inter body.
+   LAYOUT: red tab top left, sidebar of modules, ruled panels on one baseline. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e7edf0);--mut:light-dark(#5a666e,#93a3ac);
+--line:light-dark(#d6dfe4,#25363f);--panel:light-dark(#e3ecf0,#17262e);--card:light-dark(#ffffff,#132129);
+--red:light-dark(#e3120b,#ff5d52);--sl:light-dark(#2e6f8e,#72b4d4);--el:light-dark(#b45f06,#f0a54d);--wa:light-dark(#2e6f8e,#72b4d4);
+--ok:light-dark(#2f7d4f,#62c48f);--warn:light-dark(#a86b00,#e8b04b);--info:light-dark(#2e6f8e,#72b4d4);--hi:light-dark(#f4f8fa,#1a2b34)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.1;margin:0;text-wrap:balance}
+a{color:var(--sl)}button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--sl);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;height:58px;padding:0 16px 0 0;background:var(--bg);border-bottom:1px solid var(--line)}
+.tab{align-self:stretch;width:10px;background:var(--red);flex:none}
+.brand{display:flex;flex-direction:column;line-height:1.1;flex:none}
+.brand b{font-family:"Source Serif 4",Georgia,serif;font-size:19px;font-weight:600}
+.brand span{font-size:12px;color:var(--mut)}
+.gsearch{flex:1;max-width:420px;margin-left:auto}
+.gsearch input{width:100%;height:38px;border:1px solid var(--line);border-radius:6px;padding:0 12px;background:var(--hi)}
+.bdate{font-size:13px;color:var(--mut);white-space:nowrap}.bdate b{color:var(--ink)}
+.pill{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:17px;border:1px solid var(--line);background:var(--card);cursor:pointer;white-space:nowrap;font-size:13px}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--mut)}.pill.on i{background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
+#who{height:38px;border:1px solid var(--line);border-radius:6px;padding:0 8px;background:var(--card);max-width:230px}
+.menu{display:none;height:38px;width:42px;border:1px solid var(--line);border-radius:6px;background:var(--card);cursor:pointer;font-size:18px}
+.shell{display:grid;grid-template-columns:228px minmax(0,1fr);min-height:calc(100vh - 58px)}
+nav{border-right:1px solid var(--line);padding:14px 10px 40px;background:var(--panel);position:sticky;top:58px;height:calc(100vh - 58px);overflow:auto}
+nav h4{font:600 12px Inter,sans-serif;color:var(--mut);margin:14px 10px 4px}
+nav a{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:14px}
+nav a:hover{background:color-mix(in srgb,var(--card) 70%,transparent)}
+nav a.on{background:var(--card);font-weight:600;box-shadow:inset 3px 0 0 var(--red)}
+nav a em{font-style:normal;font-size:12px;background:var(--red);color:#fff;border-radius:9px;padding:0 7px;line-height:18px}
+main{padding:22px clamp(14px,2.6vw,34px) 60px;max-width:1400px;width:100%}
+@media(max-width:900px){.menu{display:block}.shell{grid-template-columns:minmax(0,1fr)}nav{position:fixed;left:0;top:58px;z-index:40;width:260px;transform:translateX(-102%);transition:transform .2s;box-shadow:4px 0 20px #0003}nav.open{transform:none}.bdate{display:none}}
+@media(max-width:640px){.brand span{display:none}.gsearch{display:none}#who{max-width:140px}.pill .lbl{display:none}}
+</style>
+<header class="top">
+  <div class="tab"></div>
+  <button class="menu" data-a="menu" aria-label="Menu">☰</button>
+  <div class="brand"><b>Nour Utilities MDMS</b><span>Simulator · electricity &amp; water · HES excluded</span></div>
+  <form class="gsearch" data-f="gsearch" role="search"><input id="gq" name="q" placeholder="Search meter, service point, account, exception…" autocomplete="off"></form>
+  <div class="bdate">Business date <b id="bd">—</b></div>
+  <button class="pill" id="feedpill" data-a="feedToggle"><i></i><span class="lbl">Live feed</span> <span id="feedst">off</span></button>
+  <select id="who" aria-label="Signed-in user and role"></select>
+</header>
+<style>
+.ph{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 20px;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.ph h1{font-size:clamp(26px,3vw,36px)}.ph p{margin:6px 0 0;color:var(--mut);max-width:72ch}.ph .acts{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
+.reqs{display:inline-flex;flex-wrap:wrap;gap:4px;margin-top:8px}.rq{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 6px;color:var(--mut);background:var(--hi);white-space:nowrap}
+.tbd{font-size:11px;font-weight:700;color:#fff;background:var(--warn);border-radius:4px;padding:1px 6px;vertical-align:middle;margin-left:6px;font-family:Inter,sans-serif}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:500;font-size:14px;white-space:nowrap;text-decoration:none;color:var(--ink)}
+.btn:hover{border-color:var(--mut)}.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.btn.sm{min-height:30px;padding:0 10px;font-size:13px}.btn[disabled]{opacity:.45;cursor:not-allowed}
+.grid{display:grid;gap:16px}.gw{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g6{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:1100px){.g6{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.gw,.g2,.g3{grid-template-columns:minmax(0,1fr)}.g6{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+.card>h3{font-size:19px;margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.card>h3 .sp{margin-left:auto}
+.kpi{border-top:3px solid var(--ink);padding:10px 2px 4px}.kpi .l{font-size:13px;color:var(--mut)}.kpi .v{font:600 clamp(24px,2.4vw,32px)/1.1 "Source Serif 4",Georgia,serif;margin:4px 0;white-space:nowrap}.kpi .s{font-size:13px;color:var(--mut)}
+.kpi.r{border-color:var(--red)}.kpi.e{border-color:var(--el)}.kpi.w{border-color:var(--wa)}.kpi.ok{border-color:var(--ok)}
+.chip{display:inline-block;font-size:12px;font-weight:600;border-radius:10px;padding:1px 9px;background:var(--hi);border:1px solid var(--line);white-space:nowrap}
+.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}.chip.bad{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,transparent)}
+.chip.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}.chip.info{color:var(--info);border-color:color-mix(in srgb,var(--info) 45%,transparent)}.chip.mut{color:var(--mut)}
+.svc{font-size:12px;font-weight:600;white-space:nowrap}.svc::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:1px}
+.svc.e{color:var(--el)}.svc.e::before{background:var(--el)}.svc.w{color:var(--wa)}.svc.w::before{background:var(--wa);border-radius:50%}
+.q{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:4px;font-size:11px;font-weight:700;color:#fff}
+.qV{background:var(--ok)}.qE{background:var(--sl)}.qD{background:var(--el)}.qR{background:var(--red)}.qP{background:#7a858c}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;font-weight:600;color:var(--mut);padding:8px 10px;border-bottom:2px solid var(--line);white-space:nowrap;background:var(--card)}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--hi)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nw{white-space:nowrap}.mut{color:var(--mut)}.sm{font-size:13px}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.link{color:var(--sl);cursor:pointer;text-decoration:underline;text-underline-offset:2px;background:none;border:0;padding:0;font:inherit}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.filters input,.filters select,.fld input,.fld select,.fld textarea{height:38px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card);font-size:14px}
+.filters input[type=search]{min-width:220px}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}.fld textarea{height:auto;padding:8px 10px;min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--ink)}
+.fld input,.fld select{color:var(--ink)}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fgrid .full{grid-column:1/-1}
+@media(max-width:600px){.fgrid{grid-template-columns:minmax(0,1fr)}.filters input[type=search]{min-width:0;width:100%}input,select,textarea{font-size:16px!important}}
+.pager{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-top:10px;font-size:13px;color:var(--mut)}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:13px;margin:5px 0}
+.bar .t{height:12px;background:var(--hi);border-radius:3px;overflow:hidden}.bar .t i{display:block;height:100%;background:var(--red)}
+.fig{position:relative;min-height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;padding:5px 8px;border-radius:4px;white-space:nowrap;display:none;z-index:2}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--mut);margin-bottom:6px}.legend i{display:inline-block;width:12px;height:3px;margin-right:6px;vertical-align:3px}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 18px;margin-bottom:14px}.facts div{font-size:13px;color:var(--mut)}.facts b{display:block;color:var(--ink);font-weight:500;font-size:14px;overflow-wrap:anywhere}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}.tabs button{border:0;background:none;padding:10px 14px;cursor:pointer;border-bottom:3px solid transparent;font-weight:500;white-space:nowrap;color:var(--mut)}.tabs button.on{border-color:var(--red);color:var(--ink)}
+.stream{font-size:13px;max-height:360px;overflow:auto}.stream div{display:grid;grid-template-columns:70px 78px minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.tl{border-left:2px solid var(--line);margin-left:6px;padding-left:14px}.tl div{position:relative;padding:4px 0 10px;font-size:13px}.tl div::before{content:"";position:absolute;left:-20px;top:9px;width:10px;height:10px;border-radius:50%;background:var(--card);border:2px solid var(--sl)}
+.note{font-size:13px;color:var(--mut);background:var(--hi);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ok-t{color:var(--ok)}.bad-t{color:var(--red)}.warn-t{color:var(--warn)}
+.vals{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:6px}.vals input{width:100px;height:30px;border:1px solid var(--line);border-radius:4px;padding:0 6px;text-align:right;background:var(--card)}
+.vals tr.chg td{background:color-mix(in srgb,var(--el) 12%,transparent)}
+.mx td,.mx th{text-align:center}.mx td:first-child,.mx th:first-child{text-align:left}
+</style>
+<div class="shell">
+<nav id="nav" aria-label="Modules"></nav>
+<main id="main"><p class="mut">Loading the simulator…</p></main>
+</div>
+<style>
+.modal{position:fixed;inset:0;z-index:60;background:#0008;display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}
+.modal[hidden]{display:none}
+.mbox{background:var(--bg);border:1px solid var(--line);border-radius:10px;width:min(980px,100%);box-shadow:0 20px 60px #0005}
+.mbox.narrow{width:min(620px,100%)}
+.mbox header{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);border-radius:10px 10px 0 0;z-index:2}
+.mbox header h2{font-size:22px;flex:1}.mbox header button{min-width:38px}
+#mb{padding:18px}
+.toasts{position:fixed;right:16px;bottom:16px;z-index:80;display:flex;flex-direction:column;gap:8px;max-width:min(380px,calc(100vw - 32px))}
+.toast{background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:6px;font-size:14px;box-shadow:0 6px 20px #0004;border-left:4px solid var(--ok)}
+.toast.bad{border-color:var(--red)}.toast.warn{border-color:var(--warn)}
+</style>
+<div id="modal" class="modal" hidden><div class="mbox" id="mbox"><header><button class="btn sm" id="mback" data-a="mback" hidden>← Back</button><h2 id="mt"></h2><button class="btn sm" data-a="mclose" aria-label="Close">✕</button></header><div id="mb"></div></div></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script>
+{
+'use strict';
+/* ================= utilities ================= */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const fmt=(n,d=2)=>(n==null||n===''||Number.isNaN(+n))?'—':Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
+const diffD=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const okDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&ymd(pd(s))===s;
+const nowTs=()=>{const d=new Date();return ymd(d)+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())};
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dLabel=s=>{if(!s)return '—';const d=pd(s);return d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear()};
+const dShort=s=>{const d=pd(s);return d.getDate()+' '+MON[d.getMonth()]};
+const tIdx=(i,m)=>{const t=i*m;return pad(Math.floor(t/60))+':'+pad(t%60)};
+const r3=v=>Math.round(v*1000)/1000;
+const sum=a=>a.reduce((s,v)=>s+(v==null||v<0?0:v),0);
+function hashS(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19}h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return(h^h>>>16)>>>0}
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ================= reference data ================= */
+const UOML={kWh:'kWh',kVArh:'kVArh',m3:'m³'};
+const uomL=u=>UOML[u]||u;
+const CFG0={
+ 'CFG-E1P':{name:'Electricity single-phase smart meter',svc:'E',ch:[
+  {code:'KWH15',mt:'Active energy import',uom:'kWh',kind:'I',int:15},
+  {code:'KVARH15',mt:'Reactive energy',uom:'kVArh',kind:'I',int:15},
+  {code:'REGKWH',mt:'Active energy register',uom:'kWh',kind:'S'}]},
+ 'CFG-E3P':{name:'Electricity three-phase CT smart meter',svc:'E',ch:[
+  {code:'KWH15',mt:'Active energy import',uom:'kWh',kind:'I',int:15},
+  {code:'KVARH15',mt:'Reactive energy',uom:'kVArh',kind:'I',int:15},
+  {code:'REGKWH',mt:'Active energy register',uom:'kWh',kind:'S'}]},
+ 'CFG-W1':{name:'Water ultrasonic smart meter',svc:'W',ch:[
+  {code:'M3H',mt:'Volume',uom:'m3',kind:'I',int:60},
+  {code:'REGM3',mt:'Volume register',uom:'m3',kind:'S'}]}
+};
+const MODELS={'CFG-E1P':[['Voltrix','VX-110 1P'],['Amperia','AP-S1']],'CFG-E3P':[['Voltrix','VX-330 3P CT'],['Amperia','AP-T3']],'CFG-W1':[['HydroSense','HS-U20'],['Aquameter','AQ-15 Ultra']]};
+const PRIM={E:'KWH15',W:'M3H'},REGC={E:'REGKWH',W:'REGM3'};
+const MAXR={E:999999.9,W:99999.999};
+const SH={ER:[.5,.4,.35,.33,.33,.38,.55,.85,.95,.8,.7,.68,.7,.72,.7,.75,.9,1.2,1.55,1.7,1.6,1.35,1,.7],
+ EC:[.3,.28,.27,.27,.28,.35,.6,1,1.4,1.6,1.65,1.65,1.6,1.6,1.6,1.55,1.4,1.2,1,.8,.6,.45,.38,.32],
+ WR:[.2,.12,.1,.1,.15,.6,1.6,2,1.6,1,.8,.8,1,.9,.8,.8,1,1.3,1.6,1.7,1.4,1,.6,.35],
+ WC:[.1,.1,.1,.1,.15,.4,1,1.6,1.8,1.7,1.6,1.6,1.7,1.6,1.5,1.4,1.2,1,.7,.5,.3,.2,.15,.1]};
+const DISTRICTS=[['Nasr City','Cairo'],['Heliopolis','Cairo'],['Maadi','Cairo'],['Zamalek','Cairo'],['Shubra','Cairo'],['New Cairo','Cairo'],['Dokki','Giza'],['Mohandessin','Giza'],['6th of October','Giza'],['Haram','Giza']];
+const STREETS=['Abbas El-Akkad St.','Makram Ebeid St.','Road 9','El-Tahrir St.','26 July St.','Gameat El-Dewal St.','El-Haram St.','Shehab St.','El-Merghany St.','Mostafa El-Nahas St.','Street 90','El-Nozha St.','Corniche El-Nil','Port Said St.'];
+const FN=['Ahmed','Mohamed','Mahmoud','Mostafa','Omar','Youssef','Karim','Hany','Sherif','Tarek','Fatma','Mona','Nour','Heba','Sara','Dina','Rania','Yasmin','Aya','Mariam','Ibrahim','Hassan','Laila','Salma'];
+const LN=['Hassan','Ali','Ibrahim','Abdelrahman','Fathy','Mansour','El-Sayed','Shawky','Farouk','Naguib','Saleh','Kamel','Gamal','Soliman','Mostafa','Zaki','Fouad','Rizk'];
+const BIZ=['Bakery','Pharmacy','Supermarket','Clinic','Workshop','Café','School','Laundry','Restaurant','Print shop','Gym','Hotel'];
+const PERMS={'md.edit':'Maintain meters, service points and configurations','inst.edit':'Record install, remove and exchange','ing.run':'Run feed, upload and compose messages','ing.reprocess':'Reprocess failed records','vee.config':'Change VEE rules','exc.assign':'Assign exceptions','exc.work':'Work and resolve exceptions','meas.edit':'Edit and estimate measurements','usage.run':'Calculate usage','out.send':'Send and retry downstream deliveries','pii':'See customer names and addresses','audit':'View audit log','admin':'Users, roles and settings'};
+const ROLES={ADM:{n:'MDMS Administrator',p:Object.keys(PERMS)},
+ OPS:{n:'Metering Operations',p:['md.edit','inst.edit','exc.assign','pii']},
+ DQA:{n:'Data Quality Analyst',p:['exc.assign','exc.work','meas.edit','pii']},
+ BIL:{n:'Billing / Downstream Consumer',p:['usage.run','out.send','pii']},
+ INT:{n:'Integration / Support Operator',p:['ing.run','ing.reprocess','out.send']},
+ AUD:{n:'Auditor / Read-only',p:['audit','pii']}};
+const USERS0=[{id:'u.adm',name:'Amr Fawzy',role:'ADM',on:true},{id:'u.ops',name:'Salma Hegazy',role:'OPS',on:true},{id:'u.dqa',name:'Khaled Ramzy',role:'DQA',on:true},{id:'u.dqa2',name:'Nadia Wahba',role:'DQA',on:true},{id:'u.bil',name:'Hossam Adel',role:'BIL',on:true},{id:'u.int',name:'Rana Selim',role:'INT',on:true},{id:'u.aud',name:'Magdy Lotfy',role:'AUD',on:true}];
+const METHODS={interp:'Linear interpolation',hist:'Historical average (same weekday, 4 weeks)',profile:'Class load profile'};
+const RULES0=[
+ {code:'DEV',seq:10,name:'Device and channel lookup',desc:'Incoming data must match a known meter and a measuring component of its configuration.',svc:'A',kind:'A',sev:'Error',on:true,lock:true,stop:true,p:{}},
+ {code:'INST',seq:20,name:'Active installation on measurement date',desc:'The meter must be installed at a service point on the measurement date (effective dating).',svc:'A',kind:'A',sev:'Error',on:true,lock:true,stop:true,p:{}},
+ {code:'UOM',seq:30,name:'Unit of measure match',desc:'The received unit must equal the channel unit.',svc:'A',kind:'A',sev:'Error',on:true,stop:true,p:{}},
+ {code:'CNT',seq:40,name:'Interval count',desc:'An interval day must hold the expected number of intervals (96 × 15 min or 24 × 60 min).',svc:'A',kind:'I',sev:'Error',on:true,stop:true,p:{}},
+ {code:'NEG',seq:50,name:'Negative values',desc:'Negative interval consumption is invalid and is passed to estimation.',svc:'A',kind:'I',sev:'Warning',on:true,p:{}},
+ {code:'SPK',seq:60,name:'Spike check',desc:'An interval above factor × the 7-day average for the same interval is invalid.',svc:'A',kind:'I',sev:'Warning',on:true,p:{factor:8}},
+ {code:'MISS',seq:70,name:'Missing / invalid interval estimation',desc:'Estimate missing or invalidated intervals up to a limit; above the limit the day is held for review.',svc:'A',kind:'I',sev:'Error',on:true,p:{maxEst:8,method:'interp',maxInterp:4,warnOnEst:false}},
+ {code:'ZERO',seq:80,name:'Zero consumption day',desc:'A whole day of zero consumption on an installed meter.',svc:'A',kind:'I',sev:'Warning',on:true,p:{}},
+ {code:'HILO',seq:90,name:'High / low daily consumption',desc:'Daily total compared with the 7-day average.',svc:'A',kind:'I',sev:'Warning',on:true,p:{hi:4,lo:0.15}},
+ {code:'REG',seq:100,name:'Register decrease / rollover',desc:'A register reading below the previous one is an error unless it is a dial rollover.',svc:'A',kind:'S',sev:'Error',on:true,p:{rollPct:90}},
+ {code:'SUM',seq:110,name:'Interval vs register consistency',desc:'The register advance must match the sum of the day’s intervals within tolerance.',svc:'A',kind:'S',sev:'Warning',on:true,p:{tol:10}}];
+const PL={factor:'Spike factor (× reference)',maxEst:'Max intervals to estimate',method:'Estimation method',maxInterp:'Max gap for interpolation (intervals)',warnOnEst:'Raise a warning when estimating',hi:'High factor (× 7-day average)',lo:'Low factor (× 7-day average)',rollPct:'Rollover threshold (% of dial maximum)',tol:'Tolerance (%)'};
+const IFS=[{id:'IF-01',n:'Electricity readings',src:'Meter data source (electricity)',tgt:'MDMS',dir:'Inbound',data:'Interval and register data, kWh / kVArh'},
+ {id:'IF-02',n:'Water readings',src:'Meter data source (water)',tgt:'MDMS',dir:'Inbound',data:'Interval and register data, m³'},
+ {id:'IF-03',n:'Master data sync',src:'Utility master-data source',tgt:'MDMS',dir:'Two-way',data:'Meters, service points, customer references'},
+ {id:'IF-04',n:'Usage to billing',src:'MDMS',tgt:'Billing / CIS',dir:'Outbound',data:'Usage and bill determinants'},
+ {id:'IF-05',n:'Identity and monitoring',src:'MDMS',tgt:'Identity provider / monitoring',dir:'Two-way',data:'Sign-in, heartbeat'}];
+const DEFECTS={miss:'Missing intervals',spike:'Spike',neg:'Negative value',zero:'Zero day',uom:'Wrong unit',dup:'Duplicate message',fmt:'Malformed payload',unk:'Unknown meter',regdec:'Register decrease',sum:'Register/interval mismatch'};
+
+/* ================= state ================= */
+const LS='mdms-sim-v1';
+let S=null,DM=new Map(),SPM=new Map();
+const nid=(p,w=6)=>{S.seq[p]=(S.seq[p]||0)+1;return p+'-'+String(S.seq[p]).padStart(w,'0')};
+function idx(){DM=new Map(S.dev.map(d=>[d.id,d]));SPM=new Map(S.sp.map(s=>[s.id,s]))}
+const me=()=>S.users.find(u=>u.id===S.user)||S.users[0];
+const can=p=>ROLES[me().role].p.includes(p);
+const uName=id=>id==='system'?'System':((S.users.find(u=>u.id===id)||{}).name||id||'—');
+const mask=s=>can('pii')?String(s??''):String(s??'').replace(/(\S)(\S*)/g,(m,a,b)=>a+'•'.repeat(Math.min(b.length,5)));
+function log(act,ent,id,note,b,a){S.audit.unshift({t:nowTs(),u:S.user,role:me().role,act,ent,id:id||'',note:note||'',b:b??null,a:a??null})}
+function sysLog(act,ent,id,note){S.audit.unshift({t:nowTs(),u:'system',role:'SYS',act,ent,id:id||'',note:note||'',b:null,a:null})}
+const chOf=(dev,code)=>dev&&S.cfgs[dev.cfg]?S.cfgs[dev.cfg].ch.find(c=>c.code===code):null;
+let IIX={a:null,n:-1,d:new Map(),s:new Map()};
+function iix(){if(IIX.a!==S.inst||IIX.n!==S.inst.length){const d=new Map(),s=new Map();for(const e of S.inst){if(!d.has(e.dev))d.set(e.dev,[]);d.get(e.dev).push(e);if(!s.has(e.sp))s.set(e.sp,[]);s.get(e.sp).push(e)}IIX={a:S.inst,n:S.inst.length,d,s}}return IIX}
+const NONE=[];
+const instAt=(devId,date)=>(iix().d.get(devId)||NONE).find(e=>e.from<=date&&(!e.to||date<e.to));
+const spInstAt=(spId,date)=>(iix().s.get(spId)||NONE).find(e=>e.from<=date&&(!e.to||date<e.to));
+const curInst=devId=>S.inst.find(e=>e.dev===devId&&!e.to);
+const spCur=spId=>S.inst.find(e=>e.sp===spId&&!e.to);
+const fkey=(d,c,t)=>d+'|'+c+'|'+t;
+const ACTIVE=['Open','Assigned','In Progress'];
+
+/* ================= synthetic measurement generator ================= */
+function dayTotal(dev,date){const r=rng(hashS(dev.id+'|'+date));const wd=pd(date).getDay();let f=1;if(dev.cls==='C')f=wd===5?0.45:wd===6?0.8:1;else f=(wd===5||wd===6)?1.15:1;return r3(dev.base*f*(0.82+r()*0.36))}
+function dayVals(dev,code,date){const ch=chOf(dev,code);const n=1440/ch.int;const sh=SH[dev.svc+dev.cls];const r=rng(hashS(dev.id+code+date));let tot=dayTotal(dev,date);if(code==='KVARH15')tot*=0.29+0.06*r();const raw=[];for(let i=0;i<n;i++)raw.push(sh[Math.floor(i*ch.int/60)]*(0.8+0.4*r()));const s=raw.reduce((a,b)=>a+b,0);return raw.map(v=>r3(v/s*tot))}
+const RC=new Map();
+function regAt(dev,date){const M=MAXR[dev.svc]+(dev.svc==='E'?0.1:0.001);if(date<=dev.re)return r3(dev.reg0%M);let c=RC.get(dev.id);if(!c){c={d:dev.re,v:dev.reg0,m:{}};RC.set(dev.id,c)}
+ if(c.m[date]==null){let d=c.d,v=c.v;if(date<d){d=dev.re;v=dev.reg0}while(d<date){d=addD(d,1);v+=dayTotal(dev,d);c.m[d]=v}c.d=d;c.v=v}
+ return r3(c.m[date]%M)}
+function getFinal(devId,code,date){const k=fkey(devId,code,date);const f=S.fm[k];if(f)return f;const d=DM.get(devId);if(!d||date>S.histEnd||date<S.histStart)return null;if(!instAt(devId,date))return null;const ch=chOf(d,code);if(!ch)return null;
+ return ch.kind==='I'?{k,dev:devId,code,date,kind:'I',uom:ch.uom,vals:dayVals(d,code,date),st:'Final',syn:true,ver:1}:{k,dev:devId,code,date,kind:'S',uom:ch.uom,read:regAt(d,date),st:'Final',syn:true,ver:1}}
+function dailyTot(dev,code,date){const f=S.fm[fkey(dev.id,code,date)];if(f)return f.st==='Rejected'?null:(f.kind==='I'?sum(f.vals):null);if(date>S.histEnd||date<S.histStart||!instAt(dev.id,date))return null;return code==='KVARH15'?null:dayTotal(dev,date)}
+function getRead(dev,code,date){for(let i=0;i<10;i++){const d=addD(date,-i);const f=S.fm[fkey(dev.id,code,d)];if(f&&f.st!=='Rejected'&&f.read!=null)return f.read;if(d<=S.histEnd&&d>=S.histStart&&instAt(dev.id,d))return regAt(dev,d)}return null}
+function refIdx(dev,code,date){const ch=chOf(dev,code);const n=1440/ch.int;const acc=new Array(n).fill(0);let k=0;for(let w=1;w<=7;w++){const d=addD(date,-w);const f=S.fm[fkey(dev.id,code,d)];const v=f&&f.vals&&f.st!=='Rejected'?f.vals:dayVals(dev,code,d);v.forEach((x,i)=>{acc[i]+=(x==null||x<0?0:x)});k++}return acc.map(x=>x/k)}
+const qOf=(f,i)=>f.st==='Pending'?'P':(f.q?f.q[i]:'V');
+function qCount(f){const c={V:0,E:0,D:0,R:0,P:0};if(f.kind!=='I'){c[f.st==='Pending'?'P':f.st==='Rejected'?'R':(f.qs||'V')]++;return c}f.vals.forEach((v,i)=>{c[qOf(f,i)]++});return c}
+
+/* ================= seed ================= */
+function seed(){
+ const bd=ymd(new Date());const R=rng(20261206);const pick=a=>a[Math.floor(R()*a.length)];
+ S={v:1,bd,histStart:addD(bd,-48),histEnd:addD(bd,-2),seq:{},user:'u.adm',feed:false,
+  set:{feedRate:1,defect:25,defTypes:Object.fromEntries(Object.keys(DEFECTS).map(k=>[k,true])),billFail:15,peak:[17,22],allowEst:true,pageSize:25},
+  cfgs:clone(CFG0),rules:clone(RULES0),ruleVer:1,ruleHist:[],users:clone(USERS0),
+  dev:[],sp:[],inst:[],imd:[],fm:{},exc:[],ifm:[],ut:[],audit:[],msgSeen:{}};
+ const mkSP=(id,svc,cls,st)=>{const [dist,gov]=pick(DISTRICTS);const cust=cls==='C'?`${pick(LN)} ${pick(BIZ)}`:`${pick(FN)} ${pick(LN)}`;
+  S.sp.push({id,svc,cls,district:dist,gov,addr:`${1+Math.floor(R()*120)} ${pick(STREETS)}, ${dist}`,cust,acct:'AC'+(4000000+Math.floor(R()*999999)),tariff:(svc==='E'?(cls==='C'?'E-COM-T2':'E-RES-T1'):(cls==='C'?'W-COM':'W-RES')),st,created:addD(bd,-900)})};
+ const mkDev=(svc,i)=>{const cls=R()<(svc==='E'?0.18:0.15)?'C':'R';const cfg=svc==='E'?(cls==='C'?'CFG-E3P':'CFG-E1P'):'CFG-W1';const [mfr,model]=pick(MODELS[cfg]);
+  const base=svc==='E'?(cls==='C'?40+R()*110:6+R()*18):(cls==='C'?2+R()*14:0.35+R()*1.1);
+  const d={id:(svc==='E'?'EM':'WM')+(svc==='E'?100001+i:200001+i),svc,cls,cfg,mfr,model,serial:'SN'+Math.floor(1e8+R()*9e8),st:'Active',base:r3(base),reg0:r3(svc==='E'?2000+R()*40000:50+R()*3000),re:addD(bd,-(400+Math.floor(R()*500))),created:addD(bd,-950),fw:svc==='E'?'4.2.1':'2.0.7'};S.dev.push(d);return d};
+ const plan=[['E',200,190,8,30001],['W',150,142,6,40001]];
+ for(const [svc,tot,act,stock,spBase] of plan){
+  for(let i=0;i<tot;i++){const d=mkDev(svc,i);
+   if(i<act){const spId=`SP-${svc}-${spBase+i}`;mkSP(spId,svc,d.cls,'Active');let from=addD(d.re,0);if(i%37===11)from=addD(bd,-(3+Math.floor(R()*15)));S.inst.push({id:'',dev:d.id,sp:spId,from,to:null,type:'Install',by:'system',ts:from+' 09:00:00',reason:'Initial installation'});if(from>d.re)d.re=from}
+   else if(i<act+stock){d.st='In Stock';d.re=bd}
+   else{d.st='Removed'}}
+  mkSP(`SP-${svc}-${spBase+act}`,svc,'R','Pending install');mkSP(`SP-${svc}-${spBase+act+1}`,svc,'C','Pending install');
+ }
+ // exchanges: removed meters were on these SPs until a cut-over date
+ const exch=[['EM100199','SP-E-30006',-12,'Display fault'],['EM100200','SP-E-30018',-25,'Tamper suspected'],['WM200149','SP-W-40004',-9,'Low-flow under-registration'],['WM200150','SP-W-40012',-20,'Battery end of life']];
+ for(const [old,sp,off,why] of exch){const cut=addD(bd,off);const cur=S.inst.find(e=>e.sp===sp);const od=S.dev.find(x=>x.id===old);const nd=S.dev.find(x=>x.id===cur.dev);od.cls=nd.cls;od.base=r3(nd.base*(0.95+R()*0.1));od.cfg=nd.cfg;
+  S.inst.push({id:'',dev:old,sp,from:addD(cut,-700),to:cut,type:'Install',by:'system',ts:addD(cut,-700)+' 10:00:00',reason:'Initial installation',rmReason:why});cur.from=cut;cur.type='Exchange';cur.reason='Exchange: replaced '+old;nd.re=cut;od.re=addD(cut,-700)}
+ // rollover candidates (water) – dial passes 99999 a few days before the business date
+ for(const id of ['WM200008','WM200024']){const d=S.dev.find(x=>x.id===id);const days=diffD(d.re,addD(bd,-4));d.reg0=r3(((MAXR.W+0.001)*3-d.base*days*1.02)%(MAXR.W+0.001))}
+ S.inst.sort((a,b)=>a.from<b.from?-1:1).forEach(e=>{e.id=nid('IE',5)});
+ idx();
+ S.audit.push({t:nowTs(),u:'system',role:'SYS',act:'Initial load',ent:'System',id:'',note:`Loaded ${S.dev.length} meters, ${S.sp.length} service points, ${S.inst.length} installation events and ${diffD(S.histStart,S.histEnd)+1} days of historical measurements`,b:null,a:null});
+ // D-1 collection: part of the fleet has already reported, some with defects
+ const d1=addD(bd,-1);const act=S.dev.filter(d=>instAt(d.id,d1));let n=0;
+ const forced=['miss','spike','neg','zero','uom','regdec','sum','miss','spike','miss'];
+ for(const d of act){if(R()>0.42)continue;let def=null;if(R()<0.28)def=n<forced.length?forced[n++]:pick(['miss','spike','neg','zero','uom','regdec','sum']);ingest(genMsg(d,d1,def,R),'IF')}
+ ingest(genMsg(act[3],d1,'unk',R),'IF');ingest(genMsg(act[60],d1,'fmt',R),'IF');
+ if(lastMsg)ingest(clone(lastMsg),'IF');
+ // work some exceptions
+ const ex=S.exc.filter(e=>ACTIVE.includes(e.st));ex.slice(0,4).forEach((e,i)=>{e.st=i<2?'Assigned':'In Progress';e.user=i%2?'u.dqa2':'u.dqa';e.hist.push({t:nowTs(),u:'u.ops',a:(i<2?'Assigned to ':'Started by ')+uName(e.user)})});
+ // usage transactions for the previous month
+ const pm=pd(bd);pm.setDate(1);pm.setMonth(pm.getMonth()-1);const from=ymd(pm);const pe=pd(bd);pe.setDate(0);const to=ymd(pe);
+ ['SP-E-30001','SP-E-30006','SP-E-30018','SP-W-40001','SP-W-40004','SP-E-30044','SP-W-40020'].forEach((sp,i)=>{const u=createUT(sp,from,to,'u.bil');if(u.st==='Calculated'&&i<5)sendUT(u,'u.bil',i===2)});
+ sysLog('Seed complete','System','','Demo data ready');
+}
+
+/* ================= message generator (simulated meter data source) ================= */
+function genMsg(dev,date,defect,R=Math.random){
+ const cf=S.cfgs[dev.cfg];const msg={msgId:'MSG-'+date.replace(/-/g,'')+'-'+(nid('M',6).slice(2)),source:dev.svc==='E'?'E-DATA-COLLECTOR':'W-DATA-COLLECTOR',meterId:dev.id,date,sentAt:nowTs(),channels:[]};
+ for(const ch of cf.ch)msg.channels.push(ch.kind==='I'?{code:ch.code,uom:ch.uom,intervalMin:ch.int,values:dayVals(dev,ch.code,date)}:{code:ch.code,uom:ch.uom,reading:regAt(dev,date)});
+ const P=msg.channels[0],G=msg.channels.find(c=>c.reading!=null),n=P.values.length;
+ const ri=k=>Math.floor(R()*k);
+ switch(defect){
+  case 'miss':{if(R()<0.6){const k=1+ri(4);for(let j=0;j<k;j++)P.values[ri(n)]=null}else{const s=ri(n-30),len=12+ri(16);for(let j=s;j<s+len&&j<n;j++)P.values[j]=null}break}
+  case 'spike':{const i=Math.floor(n*0.3)+ri(Math.floor(n*0.5));P.values[i]=r3(P.values[i]*(14+ri(12))+(dev.svc==='E'?2:0.2));break}
+  case 'neg':{const i=ri(n);P.values[i]=-Math.abs(P.values[i]||0.12);break}
+  case 'zero':{P.values=P.values.map(()=>0);if(G)G.reading=regAt(dev,addD(date,-1));break}
+  case 'uom':{P.uom=dev.svc==='E'?'Wh':'L';break}
+  case 'fmt':{const t=ri(3);if(t===0)delete msg.meterId;else if(t===1)msg.date=date.slice(0,8)+'45';else P.values=P.values.slice(0,10).concat(['ERR']);break}
+  case 'unk':{msg.meterId=(dev.svc==='E'?'EM9':'WM9')+String(10000+ri(89999));break}
+  case 'regdec':{if(G)G.reading=r3(Math.max(0,regAt(dev,addD(date,-1))-(dev.svc==='E'?120+ri(400):3+ri(20))));break}
+  case 'sum':{if(G)G.reading=r3(G.reading+dayTotal(dev,date)*(0.3+R()*0.4));break}
+ }
+ return msg;
+}
+
+/* ================= ingestion ================= */
+let lastMsg=null;
+const SRCL={IF:'Interface feed',UPLOAD:'File upload',MANUAL:'Manual message'};
+function validateMsg(m){const e=[];if(!m||typeof m!=='object'||Array.isArray(m))return['Payload is not a message object'];
+ if(!m.msgId)e.push('msgId missing');if(!m.meterId)e.push('meterId missing');
+ if(!m.date||!okDate(String(m.date)))e.push('date missing or invalid ('+String(m.date??'')+')');else if(m.date>S.bd)e.push('date is after the business date');
+ if(!Array.isArray(m.channels)||!m.channels.length)e.push('channels missing');
+ else m.channels.forEach((c,i)=>{if(!c||!c.code){e.push(`channel ${i+1}: code missing`);return}if(!c.uom)e.push(`${c.code}: uom missing`);const hv=Array.isArray(c.values),hr=c.reading!=null&&c.reading!==''&&!isNaN(+c.reading);if(!hv&&!hr)e.push(`${c.code}: values or reading required`);if(hv&&c.values.some(v=>v!=null&&v!==''&&isNaN(+v)))e.push(`${c.code}: non-numeric interval value`)});
+ return e}
+function ingest(msg,src){
+ const meter=msg&&typeof msg.meterId==='string'?msg.meterId:'';const ifId=meter.startsWith('WM')?'IF-02':'IF-01';
+ const rec={id:nid('LOG',7),if:ifId,src,msg:(msg&&msg.msgId)||'(none)',meter,date:(msg&&msg.date)||'',ts:nowTs(),outcome:'',err:'',corr:nid('CORR',7),ch:(msg&&Array.isArray(msg.channels))?msg.channels.length:0,retries:0,imds:[]};
+ const errs=validateMsg(msg);
+ if(errs.length){rec.outcome='Rejected';rec.err=errs.join('; ');try{rec.raw=JSON.stringify(msg).slice(0,800)}catch(e){rec.raw=String(msg)}S.ifm.unshift(rec);return rec}
+ if(S.msgSeen[msg.msgId]){rec.outcome='Duplicate';rec.err='Message ID already received at '+S.msgSeen[msg.msgId]+' – ignored (idempotent)';S.ifm.unshift(rec);return rec}
+ S.msgSeen[msg.msgId]=rec.ts;rec.outcome='Accepted';lastMsg=msg;
+ for(const c of msg.channels){const isI=Array.isArray(c.values);
+  const imd={id:nid('IMD',7),msg:msg.msgId,corr:rec.corr,src,if:ifId,dev:msg.meterId,code:c.code,date:msg.date,uom:c.uom,kind:isI?'I':'S',vals:isI?c.values.map(v=>v==null||v===''?null:+v):undefined,read:isI?undefined:+c.reading,rcv:rec.ts,st:'Received',err:'',hist:[{t:rec.ts,u:'system',a:'Received via '+SRCL[src]+' ('+ifId+')'}]};
+  S.imd.unshift(imd);rec.imds.push(imd.id);processImd(imd)}
+ sumCheck(msg.meterId,msg.date);
+ const sts=rec.imds.map(i=>S.imd.find(x=>x.id===i).st);rec.res=sts.includes('Error')?'Error':sts.includes('Held')?'Held':sts.every(s=>s==='Duplicate')?'Duplicate content':'Final';
+ S.ifm.unshift(rec);return rec}
+const sigOf=o=>hashS(JSON.stringify(o.kind==='I'?o.vals:o.read)+'|'+o.uom);
+function processImd(imd,opt={}){
+ const k=fkey(imd.dev,imd.code,imd.date);const ex=S.fm[k];const sig=sigOf(imd);
+ if(ex&&!opt.force&&ex.sig===sig){imd.st='Duplicate';imd.err='Same content as the final measurement from '+(ex.imd||'historical load');imd.hist.push({t:nowTs(),u:'system',a:'Duplicate content – no new measurement created'});return null}
+ const c=runVEE(imd);
+ if(c.stop){imd.st='Error';imd.err=c.exc.map(e=>e.msg).join('; ');imd.fk=null;imd.hist.push({t:nowTs(),u:opt.by||'system',a:(opt.force?'Reprocessed – ':'')+'VEE error: '+imd.err});saveExc(c,null,imd);return c}
+ const blocking=c.exc.some(e=>e.sev==='Error');
+ const f={k,dev:imd.dev,code:imd.code,date:imd.date,kind:imd.kind,uom:imd.uom,st:blocking?'Pending':'Final',imd:imd.id,sig,ver:ex?(ex.ver||1)+1:1,ts:nowTs(),orig:c.orig,notes:c.notes,est:c.estM||null,hist:[]};
+ if(ex){f.hist=(ex.hist||[]).concat([{t:nowTs(),u:'system',a:`Version ${ex.ver||1} superseded by ${imd.id}`,b:summ(ex)}]);S.exc.forEach(e=>{if(e.fk===k&&ACTIVE.includes(e.st)){e.st='Closed';e.res='Superseded by replacement data '+imd.id;e.hist.push({t:nowTs(),u:'system',a:'Closed – superseded by '+imd.id})}})}
+ else f.hist=[{t:nowTs(),u:'system',a:'Created from '+imd.id+(blocking?' – held by VEE':' – validated')}];
+ if(imd.kind==='I'){f.vals=c.vals;f.q=c.q}else{f.read=c.read;f.qs='V';if(c.roll)f.roll=true}
+ S.fm[k]=f;saveExc(c,k,imd);imd.st=blocking?'Held':'Final';imd.fk=k;
+ imd.hist.push({t:nowTs(),u:opt.by||'system',a:(opt.force?'Reprocessed – ':'')+(blocking?'Held: '+c.exc.filter(e=>e.sev==='Error').map(e=>e.rule).join(', '):'Final measurement v'+f.ver)+(c.notes.length?' · '+c.notes.join('; '):'')});
+ return c}
+const summ=f=>f.kind==='I'?`total ${fmt(sum(f.vals),3)} ${uomL(f.uom)}, status ${f.st}`:`reading ${fmt(f.read,3)}, status ${f.st}`;
+
+/* ================= VEE engine ================= */
+const RF={
+ DEV(r,c){const d=DM.get(c.imd.dev);if(!d){c.err(r,`Unknown meter ${c.imd.dev}`,'No meter with this identifier exists in MDMS. Create the meter (or correct the source), then reprocess.');return}c.dev=d;
+  if(d.st==='Removed')c.notes.push('Meter status is Removed');const ch=chOf(d,c.imd.code);if(!ch){c.err(r,`Channel ${c.imd.code} is not in configuration ${d.cfg}`);return}c.ch=ch;
+  if((ch.kind==='I')!==(c.imd.kind==='I'))c.err(r,`Channel ${ch.code} expects ${ch.kind==='I'?'interval values':'a register reading'}`)},
+ INST(r,c){const e=instAt(c.dev.id,c.imd.date);if(!e){c.err(r,`${c.dev.id} not installed on ${c.imd.date}`,'No installation covers the measurement date. Record the installation with the right effective date, then reprocess.');return}c.inst=e;c.sp=e.sp},
+ UOM(r,c){if(c.imd.uom!==c.ch.uom)c.err(r,`Unit mismatch: received ${c.imd.uom}, expected ${uomL(c.ch.uom)}`,'Source sends a different unit. Correct the source mapping, then resend.')},
+ CNT(r,c){const n=1440/c.ch.int;if(c.vals.length!==n)c.err(r,`Expected ${n} intervals, received ${c.vals.length}`)},
+ NEG(r,c){const ix=[];c.vals.forEach((v,i)=>{if(v!=null&&v<0){ix.push(i);c.inval.add(i)}});if(ix.length)c.add(r,`${ix.length} negative interval value(s)`,'At '+ix.slice(0,4).map(i=>tIdx(i,c.ch.int)+' ('+fmt(c.vals[i],3)+')').join(', '))},
+ SPK(r,c){const ref=c.ref();const avg=ref.reduce((a,b)=>a+b,0)/ref.length;const ix=[];c.vals.forEach((v,i)=>{if(v!=null&&v>r.p.factor*Math.max(ref[i],avg*0.5,0.001)){ix.push(i);c.inval.add(i)}});
+  if(ix.length)c.add(r,`Spike at ${tIdx(ix[0],c.ch.int)}: ${fmt(c.vals[ix[0]],3)} ${uomL(c.ch.uom)} vs reference ${fmt(ref[ix[0]],3)}`,`${ix.length} interval(s) above ${r.p.factor}× the 7-day reference`)},
+ MISS(r,c){c.vals.forEach((v,i)=>{if(v==null)c.inval.add(i)});const n=c.inval.size;if(!n)return;const nm=c.vals.filter(v=>v==null).length;
+  if(n<=r.p.maxEst){estimate(c.dev,c.imd.code,c.imd.date,c.vals,c.q,[...c.inval],r.p.method,r.p.maxInterp,c.orig);c.estM=r.p.method;c.est=true;c.notes.push(`${n} interval(s) estimated by ${METHODS[r.p.method].toLowerCase()}`);if(r.p.warnOnEst)c.add({...r,sev:'Warning'},`${n} interval(s) estimated`,`${nm} missing, ${n-nm} invalidated`)}
+  else{[...c.inval].forEach(i=>{c.q[i]='R'});c.add(r,`${n} missing or invalid intervals exceed the estimation limit of ${r.p.maxEst}`,`${nm} missing, ${n-nm} invalidated. Day held for review.`)}},
+ ZERO(r,c){if(c.vals.length&&c.vals.every(v=>v===0))c.add(r,'Zero consumption for the whole day','Check supply status, vacancy or a stopped register.')},
+ HILO(r,c){const t=sum(c.vals);const avg=c.ref().reduce((a,b)=>a+b,0);if(!avg||t===0)return;const u=uomL(c.ch.uom);
+  if(t>r.p.hi*avg)c.add(r,`High daily consumption ${fmt(t,2)} ${u} vs 7-day average ${fmt(avg,2)}`);else if(t<r.p.lo*avg)c.add(r,`Low daily consumption ${fmt(t,2)} ${u} vs 7-day average ${fmt(avg,2)}`)},
+ REG(r,c){const prev=getRead(c.dev,c.imd.code,addD(c.imd.date,-1));if(prev==null){c.notes.push('No previous register reading – accepted without comparison');return}
+  if(c.read<prev){const M=MAXR[c.dev.svc];if(prev>=M*r.p.rollPct/100&&c.read<M*(1-r.p.rollPct/100)){c.notes.push(`Dial rollover ${fmt(prev,3)} → ${fmt(c.read,3)}`);c.roll=true}
+   else c.add(r,`Register decreased from ${fmt(prev,3)} to ${fmt(c.read,3)} ${uomL(c.ch.uom)}`,'Not a rollover. Possible meter reset, exchange or read error.')}},
+ SUM(){}
+};
+function runVEE(imd){
+ const c={imd,dev:null,ch:null,inst:null,sp:'',vals:imd.kind==='I'&&imd.vals?imd.vals.slice():null,read:imd.read,q:null,inval:new Set(),exc:[],stop:false,notes:[],orig:{},roll:false,trace:[]};
+ if(c.vals)c.q=c.vals.map(()=>'V');
+ let _ref=null;c.ref=()=>_ref||(_ref=refIdx(c.dev,imd.code,imd.date));
+ c.add=(r,msg,det='')=>c.exc.push({rule:r.code,sev:r.sev,msg,det});
+ c.err=(r,msg,det='')=>{c.exc.push({rule:r.code,sev:'Error',msg,det});c.stop=true};
+ for(const r of [...S.rules].sort((a,b)=>a.seq-b.seq)){
+  if(c.stop)break;
+  if(!r.on){c.trace.push([r.code,'disabled']);continue}
+  if(r.code!=='DEV'&&r.code!=='INST'){if(r.svc!=='A'&&c.dev&&r.svc!==c.dev.svc){c.trace.push([r.code,'n/a for service']);continue}if(r.kind!=='A'&&r.kind!==imd.kind){c.trace.push([r.code,'n/a for channel type']);continue}}
+  if(r.code==='SUM'){c.trace.push([r.code,'message level']);continue}
+  const before=c.exc.length+c.notes.length;RF[r.code](r,c);c.trace.push([r.code,c.exc.length+c.notes.length>before?(c.stop?'failed – stop':'flagged'):'passed'])}
+ if(!c.stop&&c.vals)c.inval.forEach(i=>{if(c.q[i]==='V')c.q[i]='R'});
+ return c}
+function saveExc(c,fk,imd){
+ for(const x of c.exc){const dup=S.exc.find(e=>ACTIVE.includes(e.st)&&e.rule===x.rule&&((fk&&e.fk===fk)||(!fk&&e.dev===imd.dev&&e.code===imd.code&&e.date===imd.date&&!e.fk)));
+  if(dup){dup.imd=imd.id;dup.hist.push({t:nowTs(),u:'system',a:'Raised again by '+imd.id});continue}
+  const dev=DM.get(imd.dev);const e={id:nid('EX',6),rule:x.rule,sev:x.sev,st:'Open',dev:imd.dev,svc:dev?dev.svc:(imd.dev.startsWith('WM')?'W':'E'),sp:c.sp||'',code:imd.code,date:imd.date,fk,imd:imd.id,msg:x.msg,det:x.det,created:nowTs(),user:'',block:x.sev==='Error',hist:[{t:nowTs(),u:'system',a:'Created by VEE rule '+x.rule+' (rule set v'+S.ruleVer+')'}]};
+  S.exc.unshift(e)}}
+function sumCheck(devId,date){const r=S.rules.find(x=>x.code==='SUM');const dev=DM.get(devId);if(!r||!r.on||!dev)return;
+ const fI=S.fm[fkey(devId,PRIM[dev.svc],date)],fS=S.fm[fkey(devId,REGC[dev.svc],date)];if(!fI||!fS||fS.st!=='Final'||fI.st==='Rejected')return;
+ if(fI.vals.some(v=>v==null))return;const prev=getRead(dev,REGC[dev.svc],addD(date,-1));if(prev==null)return;
+ let delta=fS.read-prev;if(delta<0&&fS.roll)delta+=MAXR[dev.svc]+(dev.svc==='E'?0.1:0.001);const s=sum(fI.vals);if(s<=0&&delta<=0)return;
+ const pct=s>0?Math.abs(delta-s)/s*100:100;if(pct>r.p.tol){const inst=instAt(devId,date);
+  const c={exc:[{rule:'SUM',sev:r.sev,msg:`Register advance ${fmt(delta,3)} vs interval sum ${fmt(s,3)} ${uomL(fS.uom)} (${fmt(pct,1)}% difference)`,det:`Tolerance ${r.p.tol}%. Check register read, clock drift or missing intervals.`}],sp:inst?inst.sp:''};
+  saveExc(c,fS.k,{id:fS.imd,dev:devId,code:fS.code,date});if(r.sev==='Error'){fS.st='Pending';const im=S.imd.find(x=>x.id===fS.imd);if(im)im.st='Held'}}}
+function estimate(dev,code,date,vals,q,idxs,method,maxInterp,orig){
+ const n=vals.length;const bad=new Set(idxs);const ch=chOf(dev,code);
+ const H=[1,2,3,4].map(w=>{const d=addD(date,-7*w);const f=S.fm[fkey(dev.id,code,d)];return f&&f.vals&&f.st!=='Rejected'?f.vals:dayVals(dev,code,d)});
+ const hv=i=>{const a=H.map(x=>x[i]).filter(v=>v!=null&&v>=0);return a.length?a.reduce((s,v)=>s+v,0)/a.length:0};
+ const sh=SH[dev.svc+dev.cls];const ss=sh.reduce((a,b)=>a+b,0)*(60/ch.int);
+ const prof=i=>dev.base*(code==='KVARH15'?0.32:1)*sh[Math.floor(i*ch.int/60)]/ss;
+ const ok=i=>!bad.has(i)&&vals[i]!=null&&vals[i]>=0;
+ const out={};
+ for(const i of [...bad].sort((a,b)=>a-b)){let e;
+  if(method==='interp'){let a=i-1;while(a>=0&&!ok(a))a--;let b=i+1;while(b<n&&!ok(b))b++;if(a>=0&&b<n&&b-a-1<=maxInterp)e=vals[a]+(vals[b]-vals[a])*(i-a)/(b-a);else e=hv(i)}
+  else if(method==='hist')e=hv(i);else e=prof(i);out[i]=r3(Math.max(0,e))}
+ for(const i in out){if(orig&&orig[i]===undefined)orig[i]=vals[i];vals[i]=out[i];q[i]='E'}
+ return Object.keys(out).length}
+
+/* ================= measurement actions ================= */
+function materialize(f){if(!f.syn)return f;const n={...f};delete n.syn;n.q=n.kind==='I'?n.vals.map(()=>'V'):undefined;if(n.kind==='S')n.qs='V';n.imd=null;n.orig={};n.notes=['Historical load'];n.hist=[{t:nowTs(),u:'system',a:'Materialised from historical load for change'}];n.sig=sigOf(n);S.fm[n.k]=n;return n}
+function resolveOnFk(k,note,by){S.exc.forEach(e=>{if(e.fk===k&&ACTIVE.includes(e.st)){e.st='Resolved';e.res=note;e.resAt=nowTs();e.hist.push({t:nowTs(),u:by||S.user,a:'Resolved – '+note})}})}
+function finalize(f,note){f.st='Final';const im=S.imd.find(x=>x.id===f.imd);if(im&&im.st==='Held'){im.st='Final';im.hist.push({t:nowTs(),u:S.user,a:'Released to final – '+note})}resolveOnFk(f.k,note)}
+function measEstimate(f,method){f=materialize(f);if(f.kind!=='I')return 0;const dev=DM.get(f.dev);const idx=f.vals.map((v,i)=>v==null||f.q[i]==='R'||v<0?i:-1).filter(i=>i>=0);if(!idx.length)return 0;
+ const n=estimate(dev,f.code,f.date,f.vals,f.q,idx,method,S.rules.find(r=>r.code==='MISS').p.maxInterp,f.orig);f.est=method;f.ver=(f.ver||1)+1;f.hist.push({t:nowTs(),u:S.user,a:`Estimated ${n} interval(s) – ${METHODS[method]}`});
+ log('Estimate','Measurement',f.k,`${n} interval(s) by ${METHODS[method]}`);if(f.st==='Pending')finalize(f,`${n} interval(s) estimated by ${S.user===''?'':uName(S.user)}`);return n}
+function measAccept(f,note){f=materialize(f);if(f.kind==='I'){if(f.vals.some(v=>v==null))return 'Cannot accept: '+f.vals.filter(v=>v==null).length+' interval(s) have no value. Estimate or edit them first.';f.q=f.q.map(q=>q==='R'?'V':q)}
+ f.hist.push({t:nowTs(),u:S.user,a:'Accepted as is'+(note?' – '+note:'')});log('Accept','Measurement',f.k,note||'Accepted as is','Pending','Final');finalize(f,'Accepted as is'+(note?': '+note:''));return ''}
+function measReject(f,note){f=materialize(f);const b=f.st;f.st='Rejected';if(f.kind==='I')f.q=f.q.map(()=>'R');else f.qs='R';const im=S.imd.find(x=>x.id===f.imd);if(im){im.st='Rejected';im.hist.push({t:nowTs(),u:S.user,a:'Data rejected – '+note})}
+ f.hist.push({t:nowTs(),u:S.user,a:'Rejected – '+note});log('Reject','Measurement',f.k,note,b,'Rejected');resolveOnFk(f.k,'Data rejected: '+note)}
+function reprocessImd(im){if(!im.vals&&im.kind==='I')return 'Raw payload archived – cannot reprocess';const prev=im.st;const c=processImd(im,{force:true,by:S.user});log('Reprocess','IMD',im.id,`${prev} → ${im.st}`,prev,im.st);
+ if(im.st!=='Error'){S.exc.forEach(e=>{if(e.imd===im.id&&!e.fk&&ACTIVE.includes(e.st)){e.st='Resolved';e.res='Resolved by reprocessing';e.resAt=nowTs();e.hist.push({t:nowTs(),u:S.user,a:'Resolved by reprocessing '+im.id})}});sumCheck(im.dev,im.date)}
+ return im.st}
+
+/* ================= usage & downstream ================= */
+function calcUsage(spId,from,to){const sp=SPM.get(spId);const svc=sp.svc;const P=PRIM[svc];const det={kWh:0,peak:0,off:0,kW:0,kvarh:0,m3:0};const issues=[];const meters=new Set();let est=0,edt=0;const daily=[];
+ for(let d=from;d<=to;d=addD(d,1)){const e=spInstAt(spId,d);if(!e){issues.push(`${d}: no meter installed`);daily.push(null);continue}meters.add(e.dev);
+  const f=getFinal(e.dev,P,d);if(!f){issues.push(`${d}: no measurement from ${e.dev}`);daily.push(null);continue}
+  if(f.st==='Pending'){issues.push(`${d}: measurement held by VEE`);daily.push(null);continue}if(f.st==='Rejected'){issues.push(`${d}: measurement rejected`);daily.push(null);continue}
+  const ch=chOf(DM.get(e.dev),P);let t=0;f.vals.forEach((v,i)=>{if(v==null)return;t+=v;const q=f.q?f.q[i]:'V';if(q==='E')est++;if(q==='D')edt++;
+   if(svc==='E'){const h=Math.floor(i*ch.int/60);if(h>=S.set.peak[0]&&h<S.set.peak[1])det.peak+=v;else det.off+=v;det.kW=Math.max(det.kW,v*60/ch.int)}});
+  if(svc==='E'){det.kWh+=t;const fr=getFinal(e.dev,'KVARH15',d);if(fr&&fr.vals&&fr.st!=='Rejected')det.kvarh+=sum(fr.vals)}else det.m3+=t;daily.push(r3(t))}
+ if(!S.set.allowEst&&est)issues.push(`${est} estimated interval(s) in the period; estimated data is not allowed for billing`);
+ const out=svc==='E'?{kWh:r3(det.kWh),peak:r3(det.peak),off:r3(det.off),kW:r3(det.kW),kvarh:r3(det.kvarh),pf:det.kWh?r3(det.kWh/Math.sqrt(det.kWh**2+det.kvarh**2)):null}:{m3:r3(det.m3)};
+ return{det:out,issues,meters:[...meters],est,edt,daily}}
+function createUT(spId,from,to,by){const sp=SPM.get(spId);const c=calcUsage(spId,from,to);const prev=S.ut.filter(u=>u.sp===spId&&u.from===from&&u.to===to).length;
+ const ut={id:nid('UT',6),sp:spId,svc:sp.svc,acct:sp.acct,from,to,st:c.issues.length?'Not eligible':'Calculated',det:c.det,issues:c.issues.slice(0,60),nIss:c.issues.length,meters:c.meters,est:c.est,edt:c.edt,daily:c.daily,ts:nowTs(),user:by||S.user,key:`${spId}|${from}|${to}|v${prev+1}`,base:`${spId}|${from}|${to}`,dels:[],peak:S.set.peak.slice()};
+ S.ut.unshift(ut);logAs(by||S.user,'Calculate usage','Usage',ut.id,`${spId} ${from} → ${to}: ${ut.st}`);return ut}
+function logAs(by,act,ent,id,note){const u=S.users.find(x=>x.id===by)||me();S.audit.unshift({t:nowTs(),u:u.id,role:u.role,act,ent,id,note,b:null,a:null})}
+function utPayload(u){const d=u.svc==='E'?[{code:'KWH-TOT',uom:'kWh',qty:u.det.kWh},{code:'KWH-PEAK',uom:'kWh',qty:u.det.peak,tou:`${pad(u.peak[0])}:00–${pad(u.peak[1])}:00`},{code:'KWH-OFFPEAK',uom:'kWh',qty:u.det.off},{code:'KW-MAX',uom:'kW',qty:u.det.kW},{code:'KVARH-TOT',uom:'kVArh',qty:u.det.kvarh},{code:'PF-AVG',uom:'',qty:u.det.pf}]:[{code:'M3-TOT',uom:'m3',qty:u.det.m3}];
+ return{transactionId:u.id,idempotencyKey:u.base,servicePointId:u.sp,account:u.acct,serviceType:u.svc==='E'?'ELECTRICITY':'WATER',periodStart:u.from,periodEnd:u.to,determinants:d,quality:{estimatedIntervals:u.est,editedIntervals:u.edt},meters:u.meters,generatedAt:u.ts}}
+function sendUT(u,by,forceFail){
+ if(!['Calculated','Failed'].includes(u.st))return 'Only calculated or failed transactions can be sent';
+ const done=S.ut.find(x=>x!==u&&x.base===u.base&&x.st==='Delivered');const t=nowTs();const rec={id:nid('LOG',7),if:'IF-04',src:'MDMS',msg:u.id,meter:u.sp,date:u.to,ts:t,corr:nid('CORR',7),ch:0,retries:u.dels.length,imds:[]};
+ if(done){u.st='Duplicate blocked';u.dels.push({t,o:'Blocked',m:`Same period already delivered as ${done.id} (idempotency key ${u.base})`});rec.outcome='Duplicate';rec.err='Idempotency key already delivered';S.ifm.unshift(rec);return ''}
+ const fail=forceFail||Math.random()*100<S.set.billFail;
+ if(fail){const m=['HTTP 503 – billing service unavailable','Timeout after 30 s','HTTP 502 – gateway error'][Math.floor(Math.random()*3)];u.st='Failed';u.dels.push({t,o:'Failed',m});rec.outcome='Failed';rec.err=m}
+ else{const ack='BILL-ACK-'+Math.floor(1e6+Math.random()*9e6);u.st='Delivered';u.ack=ack;u.dels.push({t,o:'Delivered',m:'Acknowledged '+ack});rec.outcome='Delivered'}
+ S.ifm.unshift(rec);logAs(by||S.user,u.dels.length>1?'Retry delivery':'Send to billing','Usage',u.id,u.st);return ''}
+
+/* ================= master data sync (IF-03) ================= */
+function runSync(){const R=Math.random;const t=nowTs();const n1=S.sp.filter(s=>s.svc==='E').length,n2=S.dev.filter(d=>d.svc==='E').length;const pick=a=>a[Math.floor(R()*a.length)];
+ const [dist,gov]=pick(DISTRICTS);const svc=R()<0.5?'E':'W';const base=svc==='E'?30001:40001;const spId=`SP-${svc}-${base+S.sp.filter(s=>s.svc===svc).length}`;
+ S.sp.push({id:spId,svc,cls:'R',district:dist,gov,addr:`${1+Math.floor(R()*120)} ${pick(STREETS)}, ${dist}`,cust:`${pick(FN)} ${pick(LN)}`,acct:'AC'+(4000000+Math.floor(R()*999999)),tariff:svc==='E'?'E-RES-T1':'W-RES',st:'Pending install',created:S.bd,src:'IF-03'});
+ const cfg=svc==='E'?'CFG-E1P':'CFG-W1';const [mfr,model]=pick(MODELS[cfg]);const did=(svc==='E'?'EM':'WM')+((svc==='E'?100001:200001)+S.dev.filter(d=>d.svc===svc).length);
+ S.dev.push({id:did,svc,cls:'R',cfg,mfr,model,serial:'SN'+Math.floor(1e8+R()*9e8),st:'In Stock',base:r3(svc==='E'?6+R()*18:0.35+R()*1.1),reg0:r3(R()*50),re:S.bd,created:S.bd,fw:svc==='E'?'4.2.1':'2.0.7',src:'IF-03'});idx();
+ S.ifm.unshift({id:nid('LOG',7),if:'IF-03',src:'IF',msg:'SYNC-'+t.replace(/\D/g,'').slice(2,12),meter:did,date:S.bd,ts:t,corr:nid('CORR',7),ch:2,retries:0,imds:[],outcome:'Accepted',res:`Created ${spId} and ${did}`});
+ S.ifm.unshift({id:nid('LOG',7),if:'IF-03',src:'IF',msg:'SYNC-'+t.replace(/\D/g,'').slice(2,12)+'-R2',meter:'',date:S.bd,ts:t,corr:nid('CORR',7),ch:1,retries:0,imds:[],outcome:'Rejected',err:'Service point record missing mandatory field: district'});
+ log('Master data sync','Interface','IF-03',`Created ${spId} and ${did}; 1 record rejected`);return [spId,did]}
+
+/* ================= persistence ================= */
+let saveT=null,storeOk=true;
+function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,500)}
+function prune(hard){if(S.imd.length>3000)S.imd.length=3000;if(S.ifm.length>3000)S.ifm.length=3000;if(S.audit.length>4000)S.audit.length=4000;
+ S.imd.forEach((m,i)=>{if(i>(hard?50:500)&&(m.st==='Final'||m.st==='Duplicate')&&m.vals){delete m.vals;m.pruned=true}})}
+function saveNow(){prune(false);try{localStorage.setItem(LS,JSON.stringify(S));storeOk=true}catch(e){try{prune(true);localStorage.setItem(LS,JSON.stringify(S));toast('Browser storage nearly full – older raw payloads archived','warn')}catch(e2){if(storeOk)toast('Changes are not being saved in this browser (storage unavailable or full). Use Settings → Export to keep a copy.','warn');storeOk=false}}}
+function load(){try{const t=localStorage.getItem(LS);if(t){const o=JSON.parse(t);if(o&&o.v===1&&o.dev){S=o;S.feed=false;idx();return true}}}catch(e){}return false}
+
+/* ================= UI core ================= */
+const main=$('#main');
+const V={};
+const NAV=[{g:'Overview',items:[['dashboard','Dashboard'],['search','360° search']]},
+ {g:'Master data',items:[['devices','Meters'],['service-points','Service points'],['installations','Installations'],['configurations','Configurations']]},
+ {g:'Measurement data',items:[['ingestion','Ingestion'],['measurements','Measurements'],['exceptions','Exceptions'],['vee-rules','VEE rules']]},
+ {g:'Downstream',items:[['usage','Usage & billing'],['interfaces','Interfaces'],['reports','Reports']]},
+ {g:'Administration',items:[['users','Users & roles'],['audit','Audit log'],['traceability','Traceability'],['setup','Settings']]}];
+const RV={audit:['ADM','AUD'],ingestion:['ADM','OPS','DQA','INT','AUD'],'vee-rules':['ADM','OPS','DQA','INT','AUD']};
+const ROUTES=new Set(NAV.flatMap(g=>g.items.map(i=>i[0])));
+const route=()=>{const h=location.hash.slice(1);return ROUTES.has(h)?h:'dashboard'};
+const canView=r=>!RV[r]||RV[r].includes(me().role);
+function go(r){if(location.hash.slice(1)===r)render();else location.hash=r}
+const PS={devices:{q:'',svc:'',st:'',pg:1},sps:{q:'',svc:'',st:'',d:'',pg:1},inst:{q:'',ty:'',pg:1,who:''},imd:{q:'',st:'',src:'',pg:1},
+ meas:{date:'',svc:'',st:'',q:'',ch:'prim',pg:1},exc:{st:'active',sev:'',rule:'',svc:'',mine:false,q:'',pg:1,sel:{}},ifm:{if:'',out:'',pg:1},ut:{st:'',q:'',pg:1},
+ audit:{q:'',u:'',ent:'',pg:1},search:{q:''},ing:{tab:'feed'},rpt:{r:'complete',date:'',days:30},vee:{test:''}};
+
+/* small renderers */
+const chip=(t,c)=>`<span class="chip ${c||''}">${esc(t)}</span>`;
+const stC={Active:'ok','In Stock':'mut',Removed:'mut',Faulty:'bad',Final:'ok',Pending:'warn',Held:'warn',Rejected:'bad',Error:'bad',Duplicate:'mut','Duplicate content':'mut',Received:'mut',Accepted:'ok',Delivered:'ok',Failed:'bad',Calculated:'info','Not eligible':'warn','Duplicate blocked':'mut',Open:'bad',Assigned:'warn','In Progress':'info',Resolved:'ok',Waived:'mut',Closed:'mut','Pending install':'warn',Warning:'warn'};
+const st=s=>chip(s,stC[s]||'');
+const sevC=s=>chip(s,s==='Error'?'bad':'warn');
+const svcT=s=>s==='E'?'<span class="svc e">Electricity</span>':'<span class="svc w">Water</span>';
+const QN={V:'Validated',E:'Estimated',D:'Edited',R:'Rejected / invalid',P:'Pending'};
+const QCOL={V:'var(--ok)',E:'var(--sl)',D:'var(--el)',R:'var(--red)',P:'#7a858c'};
+const qb=q=>`<span class="q q${q}" title="${QN[q]}">${q}</span>`;
+const qsum=c=>Object.entries(c).filter(([k,v])=>v).map(([k,v])=>`${qb(k)}<span class="sm" style="margin:0 6px 0 3px">${v}</span>`).join('');
+const TBD='<span class="tbd" title="Marked TBD in the SRS – shown here as a proposal">TBD</span>';
+const req=(...ids)=>`<span class="reqs">${ids.map(i=>`<span class="rq">${esc(i)}</span>`).join('')}</span>`;
+const lk=(a,id,t)=>`<button class="link" data-a="${a}" data-id="${esc(id)}">${esc(t??id)}</button>`;
+const dis=p=>can(p)?'':' disabled title="Not permitted for your role"';
+const pct=(a,b)=>b?Math.round(a/b*1000)/10:0;
+function ph(title,sub,reqs,acts=''){return `<div class="ph"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}${reqs&&reqs.length?req(...reqs):''}</div>${acts?`<div class="acts">${acts}</div>`:''}</div>`}
+function pager(v,arr){const p=PS[v];const n=S.set.pageSize;const pages=Math.max(1,Math.ceil(arr.length/n));if(p.pg>pages)p.pg=pages;if(p.pg<1)p.pg=1;
+ return{rows:arr.slice((p.pg-1)*n,p.pg*n),bar:`<div class="pager"><span>${arr.length?((p.pg-1)*n+1)+'–'+Math.min(arr.length,p.pg*n)+' of '+arr.length:'No records'}</span><button class="btn sm" data-a="pg" data-v="${v}" data-p="${p.pg-1}" ${p.pg<=1?'disabled':''}>‹ Prev</button><span>Page ${p.pg} / ${pages}</span><button class="btn sm" data-a="pg" data-v="${v}" data-p="${p.pg+1}" ${p.pg>=pages?'disabled':''}>Next ›</button></div>`}}
+const table=(heads,rows,empty='No matching records')=>`<div class="scroll"><table><thead><tr>${heads.map(h=>h.startsWith('#')?`<th class="n">${h.slice(1)}</th>`:`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${heads.length}" class="empty">${empty}</td></tr>`}</tbody></table></div>`;
+const sel=(ps,opts,val,label)=>`<select data-ps="${ps}" aria-label="${esc(label||'')}">${opts.map(([v,t])=>`<option value="${esc(v)}"${String(v)===String(val)?' selected':''}>${esc(t)}</option>`).join('')}</select>`;
+const fsel=(name,opts,val)=>`<select name="${name}">${opts.map(([v,t])=>`<option value="${esc(v)}"${String(v)===String(val)?' selected':''}>${esc(t)}</option>`).join('')}</select>`;
+function toast(m,k){const d=document.createElement('div');d.className='toast '+(k||'');d.textContent=m;$('#toasts').appendChild(d);setTimeout(()=>d.remove(),k==='bad'||k==='warn'?6000:3500)}
+
+/* ================= charts ================= */
+let scope='main';const CHS={main:[],modal:[]},ROS={main:[],modal:[]};
+function chart(spec){const id='ch'+scope+CHS[scope].length+'_'+Math.floor(Math.random()*1e6);CHS[scope].push({id,spec});
+ const lg=spec.series.length>1||spec.legend?`<div class="legend">${spec.series.map(s=>`<span><i style="background:${s.c}"></i>${esc(s.n)}</span>`).join('')}${spec.legendExtra||''}</div>`:'';
+ return lg+`<div class="fig" id="${id}" style="min-height:${spec.h||240}px"></div>`}
+function drawCharts(sc){ROS[sc].forEach(r=>r.disconnect());ROS[sc]=[];for(const {id,spec} of CHS[sc]){const el=document.getElementById(id);if(!el)continue;const ro=new ResizeObserver(()=>drawChart(el,spec));ro.observe(el);ROS[sc].push(ro)}CHS[sc]=[]}
+const fax=v=>Math.abs(v)>=10000?(v/1000).toFixed(0)+'k':Math.abs(v)>=1000?(v/1000).toFixed(1)+'k':Math.abs(v)>=10?v.toFixed(0):Math.abs(v)>=1?v.toFixed(1):v.toFixed(2);
+function drawChart(el,sp){const W=el.clientWidth,H=el.clientHeight;if(!W||!H)return;const narrow=W<520;const m={l:narrow?38:50,r:10,t:10,b:24};
+ const n=sp.labels.length;let mx=-Infinity,mn=0;sp.series.forEach(s=>s.vals.forEach(v=>{if(v!=null){mx=Math.max(mx,v);mn=Math.min(mn,v)}}));if(!isFinite(mx))mx=1;if(mx===mn)mx=mn+1;mx+=(mx-mn)*0.08;
+ const iw=W-m.l-m.r,ih=H-m.t-m.b,bar=sp.type==='bar';
+ const X=i=>bar?m.l+(i+0.5)*iw/n:m.l+(n<=1?iw/2:i*iw/(n-1));const Y=v=>m.t+ih*(1-(v-mn)/(mx-mn));let g='';
+ for(let k=0;k<=4;k++){const v=mn+(mx-mn)*k/4,y=Y(v).toFixed(1);g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}" style="stroke:var(--line)"/><text x="${m.l-6}" y="${+y+4}" text-anchor="end" font-size="11" style="fill:var(--mut)">${fax(v)}</text>`}
+ if(mn<0)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(0)}" y2="${Y(0)}" style="stroke:var(--mut)"/>`;
+ const step=Math.max(1,Math.ceil(n/(narrow?4:sp.ticks||8)));sp.labels.forEach((l,i)=>{if(i%step===0)g+=`<text x="${X(i).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="11" style="fill:var(--mut)">${esc(l)}</text>`});
+ if(bar){const ns=sp.series.length;const bw=Math.max(1,iw/n*0.78/ns);sp.series.forEach((s,si)=>s.vals.forEach((v,i)=>{if(v==null)return;const x=X(i)-bw*ns/2+si*bw;const y0=Y(Math.max(0,mn)),y=Y(v);g+=`<rect x="${x.toFixed(1)}" y="${Math.min(y,y0).toFixed(1)}" width="${Math.max(0.6,bw-0.6).toFixed(1)}" height="${Math.abs(y0-y).toFixed(1)}" style="fill:${s.qs?QCOL[s.qs[i]]||s.c:s.c}"/>`}))}
+ else sp.series.forEach(s=>{let d='',pen=false;s.vals.forEach((v,i)=>{if(v==null){pen=false;return}d+=(pen?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);pen=true});
+  g+=`<path d="${d}" fill="none" style="stroke:${s.c}" stroke-width="${s.w||2}" ${s.dash?'stroke-dasharray="5 4"':''} stroke-linejoin="round"/>`;
+  if(s.qs)s.vals.forEach((v,i)=>{const q=s.qs[i];if(v==null&&q)g+=`<rect x="${(X(i)-1.5).toFixed(1)}" y="${m.t+ih-8}" width="3" height="8" style="fill:var(--red)"/>`;else if(q&&q!=='V')g+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.6" style="fill:${QCOL[q]}"/>`})});
+ (sp.marks||[]).forEach(mk=>{const x=X(mk.i).toFixed(1);g+=`<line x1="${x}" x2="${x}" y1="${m.t}" y2="${m.t+ih}" style="stroke:var(--red)" stroke-dasharray="3 3"/><text x="${+x+4}" y="${m.t+11}" font-size="11" style="fill:var(--red)">${esc(mk.t)}</text>`});
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(sp.aria||'chart')}">${g}<line class="hl" x1="0" x2="0" y1="${m.t}" y2="${m.t+ih}" style="stroke:var(--mut);display:none"/><rect class="ov" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip"></div>`;
+ const ov=el.querySelector('.ov'),tip=el.querySelector('.tip'),hl=el.querySelector('.hl');
+ const mv=e=>{const r=el.getBoundingClientRect();const x=e.clientX-r.left;let i=bar?Math.floor((x-m.l)/iw*n):Math.round((x-m.l)/iw*(n-1));i=Math.max(0,Math.min(n-1,i));
+  hl.setAttribute('x1',X(i));hl.setAttribute('x2',X(i));hl.style.display='';tip.style.display='block';
+  tip.innerHTML=`<b>${esc(sp.tipLabels?sp.tipLabels[i]:sp.labels[i])}</b>`+sp.series.map(s=>`<br>${esc(s.n)}: ${s.vals[i]==null?'no data':fmt(s.vals[i],sp.dp??2)}${s.qs&&s.qs[i]?' · '+QN[s.qs[i]]:''}`).join('');
+  const tw=tip.offsetWidth;tip.style.left=Math.min(W-tw-4,Math.max(4,X(i)+10))+'px';tip.style.top='6px'};
+ ov.addEventListener('mousemove',mv);ov.addEventListener('mouseleave',()=>{tip.style.display='none';hl.style.display='none'})}
+
+/* ================= shell ================= */
+function navRender(){const r=route();const ex=S.exc.filter(e=>ACTIVE.includes(e.st)).length;const held=S.imd.filter(m=>m.st==='Error').length;
+ $('#nav').innerHTML=NAV.map(g=>{const its=g.items.filter(([k])=>canView(k));return its.length?`<h4>${g.g}</h4>`+its.map(([k,t])=>`<a href="#${k}" class="${k===r?'on':''}">${t}${k==='exceptions'&&ex?`<em>${ex}</em>`:''}${k==='ingestion'&&held&&canView('ingestion')?`<em title="IMD records in error">${held}</em>`:''}</a>`).join(''):''}).join('')+`<p class="sm mut" style="margin:22px 10px 0">Sample data, generated for this simulator. Reference: SRS v0.3, 6 Dec 2026.</p>`}
+function topRender(){$('#bd').textContent=dLabel(S.bd);$('#feedpill').classList.toggle('on',!!S.feed);$('#feedst').textContent=S.feed?S.set.feedRate+'/s':'off';
+ const w=$('#who');const v=S.users.filter(u=>u.on).map(u=>`<option value="${esc(u.id)}"${u.id===S.user?' selected':''}>${esc(u.name)} — ${esc(ROLES[u.role].n)}</option>`).join('');if(w.innerHTML!==v)w.innerHTML=v}
+function render(){const r=route();const a=document.activeElement;const fid=a&&a.id&&main.contains(a)?a.id:null;let selS=null;try{selS=fid&&a.selectionStart!=null?a.selectionStart:null}catch(e){}
+ scope='main';CHS.main=[];let h;try{h=canView(r)?V[r]():ph('Not available for your role',`${esc(ROLES[me().role].n)} cannot open this module. Switch user at the top right.`,['FR-OPS-005','NFR-SEC-001'])}catch(e){console.error(e);h=`<p class="bad-t">Error rendering view: ${esc(e.message)}</p>`}
+ main.innerHTML=h;drawCharts('main');navRender();topRender();
+ if(fid){const e=document.getElementById(fid);if(e){e.focus();if(selS!=null)try{e.setSelectionRange(selS,selS)}catch(x){}}}}
+const MS=[];
+function openM(title,fn,narrow){MS.push({title,fn,narrow});showM()}
+function showM(){const t=MS[MS.length-1];if(!t){$('#modal').hidden=true;ROS.modal.forEach(r=>r.disconnect());ROS.modal=[];return}scope='modal';CHS.modal=[];let h;try{h=t.fn()}catch(e){console.error(e);h=`<p class="bad-t">${esc(e.message)}</p>`}
+ $('#mt').textContent=typeof t.title==='function'?t.title():t.title;$('#mbox').className='mbox'+(t.narrow?' narrow':'');$('#mb').innerHTML=h;$('#mback').hidden=MS.length<2;$('#modal').hidden=false;drawCharts('modal');scope='main'}
+const closeM=()=>{MS.length=0;showM()},backM=()=>{MS.pop();showM()},refreshM=()=>{if(MS.length)showM()};
+function upd(){save();render();refreshM()}
+
+/* ================= dashboard ================= */
+function completeness(date){const o={E:{exp:0,rec:0,fin:0},W:{exp:0,rec:0,fin:0}};for(const d of S.dev){if(!instAt(d.id,date))continue;const x=o[d.svc];x.exp++;const f=getFinal(d.id,PRIM[d.svc],date);if(f){x.rec++;if(f.st==='Final')x.fin++}}return o}
+const pendingDevs=d1=>S.dev.filter(d=>instAt(d.id,d1)&&!S.fm[fkey(d.id,PRIM[d.svc],d1)]);
+function feedCard(){const d1=addD(S.bd,-1);const rem=pendingDevs(d1).length;const c=can('ing.run');
+ return `<div class="card"><h3>Meter data feed ${S.feed?chip('Running','ok'):chip('Stopped','mut')}</h3>
+ <p class="sm mut" style="margin:0 0 10px">Simulates the approved meter data source sending each meter's day of data for ${dLabel(d1)}. <b>${rem}</b> installed meters have not reported yet. The HES itself is out of scope; only its output is simulated.</p>
+ <div class="row" style="margin-bottom:10px"><button class="btn ${S.feed?'':'pri'}" data-a="feedToggle"${dis('ing.run')}>${S.feed?'Stop feed':'Start feed'}</button>
+ <label class="fld" style="flex-direction:row;align-items:center;gap:6px">Rate <select data-c="feedRate"${c?'':' disabled'}>${[0.5,1,2,5,10].map(v=>`<option value="${v}"${v==S.set.feedRate?' selected':''}>${v} msg/s</option>`).join('')}</select></label>
+ <button class="btn" data-a="burst"${dis('ing.run')}>Send 20 now</button><button class="btn" data-a="collectAll"${dis('ing.run')}>Collect all D-1</button></div>
+ <label class="fld" style="margin-bottom:6px">Defect injection: <b style="color:var(--ink)">${S.set.defect}%</b> of messages<input type="range" min="0" max="100" step="5" value="${S.set.defect}" data-c="defect"${c?'':' disabled'} style="height:auto;padding:0"></label>
+ <div class="row sm">${Object.entries(DEFECTS).map(([k,t])=>`<label class="nw"><input type="checkbox" data-c="defType" data-k="${k}"${S.set.defTypes[k]?' checked':''}${c?'':' disabled'}> ${t}</label>`).join('')}</div>
+ <h3 style="font-size:16px;margin:14px 0 4px">Latest messages</h3><div class="stream">${S.ifm.filter(m=>m.if==='IF-01'||m.if==='IF-02').slice(0,10).map(m=>`<div><span class="mono mut">${esc(m.ts.slice(11))}</span>${st(m.outcome==='Accepted'?(m.res||'Accepted'):m.outcome)}<span>${esc(m.meter||'—')} · <span class="mut">${esc(m.err||((m.imds||[]).length+' channel(s) · '+m.if))}</span></span></div>`).join('')||'<p class="mut">No messages yet.</p>'}</div></div>`}
+V.dashboard=()=>{const d1=addD(S.bd,-1);const c=completeness(d1);const act=S.exc.filter(e=>ACTIVE.includes(e.st));const errs=act.filter(e=>e.sev==='Error').length;
+ const held=Object.values(S.fm).filter(f=>f.st==='Pending').length;const td=ymd(new Date());
+ const tim=S.imd.filter(m=>m.rcv.slice(0,10)===td);const tf=tim.filter(m=>m.st==='Final').length,th=tim.filter(m=>m.st==='Held'||m.st==='Error').length;
+ const ifT=S.ifm.filter(m=>m.ts.slice(0,10)===td&&(m.if==='IF-01'||m.if==='IF-02'));const rej=ifT.filter(m=>m.outcome==='Rejected').length,dup=ifT.filter(m=>m.outcome==='Duplicate').length;
+ const del=S.ut.filter(u=>u.st==='Delivered').length,fail=S.ut.filter(u=>u.st==='Failed').length;
+ const days=[];for(let d=addD(S.bd,-30);d<=d1;d=addD(d,1))days.push(d);
+ const eS=days.map(d=>{let t=0;for(const v of S.dev)if(v.svc==='E'){const x=dailyTot(v,'KWH15',d);if(x)t+=x}return r3(t/1000)}),wS=days.map(d=>{let t=0;for(const v of S.dev)if(v.svc==='W'){const x=dailyTot(v,'M3H',d);if(x)t+=x}return r3(t)});
+ const byRule={};act.forEach(e=>{byRule[e.rule]=(byRule[e.rule]||0)+1});const mxR=Math.max(1,...Object.values(byRule));
+ const byD={};S.dev.forEach(d=>{const e=instAt(d.id,d1);if(!e)return;const sp=SPM.get(e.sp);const k=sp.district;byD[k]=byD[k]||[0,0];byD[k][0]++;const f=S.fm[fkey(d.id,PRIM[d.svc],d1)];if(f&&f.st==='Final')byD[k][1]++});
+ const kp=(cl,l,v,s)=>`<div class="kpi ${cl}"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+ return ph(`Operations overview`,`Business date ${dLabel(S.bd)}. Daily collection covers ${dLabel(d1)} (D-1). Everything here is simulated sample data.`,['FR-OPS-003','FR-OPS-001'],`<button class="btn" data-a="go" data-r="exceptions">Open exception queue</button>`)+
+ `<div class="grid g6" style="margin-bottom:20px">${kp('e','Electricity D-1 final',pct(c.E.fin,c.E.exp)+'%',`${c.E.rec} of ${c.E.exp} meters received`)}${kp('w','Water D-1 final',pct(c.W.fin,c.W.exp)+'%',`${c.W.rec} of ${c.W.exp} meters received`)}
+ ${kp('r','Open exceptions',act.length,`${errs} errors · ${act.length-errs} warnings`)}${kp('','Held measurements',held,'waiting for VEE review')}
+ ${kp('ok','First-pass VEE today',tim.length?pct(tf,tf+th)+'%':'—',`${tim.length} channel records · ${rej} rejected · ${dup} duplicate msgs`)}${kp('','Billing deliveries',del,`${fail} failed · ${S.ut.filter(u=>u.st==='Calculated').length} ready to send`)}</div>
+ <div class="grid gw" style="margin-bottom:16px;align-items:start"><div class="grid"><div class="card"><h3>Consumption, last 30 days</h3>
+ <div class="grid g2"><div><div class="sm mut">Electricity, MWh/day</div>${chart({labels:days.map(dShort),series:[{n:'Electricity MWh',c:'var(--el)',vals:eS}],h:200,dp:3,aria:'Daily electricity consumption'})}</div><div><div class="sm mut">Water, m³/day</div>${chart({labels:days.map(dShort),series:[{n:'Water m³',c:'var(--wa)',vals:wS}],h:200,aria:'Daily water consumption'})}</div></div>
+ <p class="sm mut" style="margin:8px 0 0">The last day is D-1 and rises as meters report. The feed panel sends more data.</p></div>
+ <div class="card"><h3>Open exceptions by rule</h3>${Object.keys(byRule).length?Object.entries(byRule).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="bar" style="grid-template-columns:minmax(0,15em) minmax(0,1fr) 3.2em"><span>${esc((S.rules.find(r=>r.code===k)||{name:k}).name)}</span><span class="t"><i style="width:${v/mxR*100}%"></i></span><b class="n">${v}</b></div>`).join(''):'<p class="mut">No open exceptions.</p>'}</div></div>${feedCard()}</div>
+ <div class="grid g2">
+ <div class="card"><h3>D-1 final by district</h3>${Object.entries(byD).sort((a,b)=>a[0]<b[0]?-1:1).map(([k,[e,f]])=>`<div class="bar"><span>${esc(k)}</span><span class="t"><i style="width:${pct(f,e)}%;background:var(--sl)"></i></span><b class="n">${Math.round(pct(f,e))}%</b></div>`).join('')}</div>
+ <div class="card"><h3>Recent activity</h3><div class="tl">${S.audit.slice(0,8).map(a=>`<div><b>${esc(a.act)}</b> ${esc(a.id)}<br><span class="mut">${esc(uName(a.u))} · ${esc(a.t.slice(5,16))}${a.note?' · '+esc(a.note.slice(0,80)):''}</span></div>`).join('')}</div></div></div>`};
+
+/* ================= master data views ================= */
+V.devices=()=>{const p=PS.devices;let a=S.dev;if(p.svc)a=a.filter(d=>d.svc===p.svc);if(p.st)a=a.filter(d=>d.st===p.st);
+ if(p.q){const q=p.q.toLowerCase();a=a.filter(d=>(d.id+' '+d.serial+' '+d.model+' '+d.mfr+' '+((curInst(d.id)||{}).sp||'')).toLowerCase().includes(q))}
+ const {rows,bar}=pager('devices',a);const d1=addD(S.bd,-1);
+ return ph('Meters',`Electricity and water meters with configuration, status and current installation. Duplicate IDs and missing mandatory fields are rejected.`,['FR-MDM-001','FR-MDM-002','FR-MDM-006','FR-OPS-001'],`<button class="btn pri" data-a="devNew"${dis('md.edit')}>New meter</button>`)+
+ `<div class="filters"><input type="search" id="f-dev-q" data-ps="devices.q" value="${esc(p.q)}" placeholder="Meter ID, serial, model, service point">${sel('devices.svc',[['','All services'],['E','Electricity'],['W','Water']],p.svc,'Service')}${sel('devices.st',[['','All statuses'],['Active','Active'],['In Stock','In stock'],['Removed','Removed'],['Faulty','Faulty']],p.st,'Status')}</div>`+
+ table(['Meter','Service','Manufacturer / model','Configuration','Status','Service point','D-1 data'],rows.map(d=>{const ci=curInst(d.id);const f=ci?S.fm[fkey(d.id,PRIM[d.svc],d1)]:null;
+  return `<tr class="click" data-a="dev" data-id="${esc(d.id)}"><td class="nw"><b>${esc(d.id)}</b></td><td>${svcT(d.svc)}</td><td>${esc(d.mfr)} ${esc(d.model)}</td><td class="mono">${esc(d.cfg)}</td><td>${st(d.st)}</td><td class="nw">${ci?esc(ci.sp):'<span class="mut">—</span>'}</td><td>${ci?(f?st(f.st):chip('Not received','mut')):''}</td></tr>`}))+bar};
+V['service-points']=()=>{const p=PS.sps;let a=S.sp;if(p.svc)a=a.filter(s=>s.svc===p.svc);if(p.st)a=a.filter(s=>s.st===p.st);if(p.d)a=a.filter(s=>s.district===p.d);
+ if(p.q){const q=p.q.toLowerCase();a=a.filter(s=>(s.id+' '+s.acct+' '+(can('pii')?s.cust+' '+s.addr:'')+' '+((spCur(s.id)||{}).dev||'')).toLowerCase().includes(q))}
+ const {rows,bar}=pager('sps',a);
+ return ph('Service points',`Locations where electricity or water is supplied, with customer reference, tariff and the meter installed now.${can('pii')?'':' Customer names and addresses are masked for your role.'}`,['FR-MDM-003','FR-MDM-006','FR-OPS-005'],`<button class="btn pri" data-a="spNew"${dis('md.edit')}>New service point</button>`)+
+ `<div class="filters"><input type="search" id="f-sp-q" data-ps="sps.q" value="${esc(p.q)}" placeholder="SP ID, account${can('pii')?', customer, address':''}, meter">${sel('sps.svc',[['','All services'],['E','Electricity'],['W','Water']],p.svc,'Service')}${sel('sps.d',[['','All districts'],...DISTRICTS.map(d=>[d[0],d[0]])],p.d,'District')}${sel('sps.st',[['','All statuses'],['Active','Active'],['Pending install','Pending install'],['Inactive','Inactive']],p.st,'Status')}</div>`+
+ table(['Service point','Service','Customer','Account','District','Tariff','Status','Meter now'],rows.map(s=>{const ci=spCur(s.id);return `<tr class="click" data-a="sp" data-id="${esc(s.id)}"><td class="nw"><b>${esc(s.id)}</b></td><td>${svcT(s.svc)}</td><td>${esc(mask(s.cust))}</td><td class="mono">${esc(s.acct)}</td><td>${esc(s.district)}</td><td class="mono">${esc(s.tariff)}</td><td>${st(s.st)}</td><td class="nw">${ci?esc(ci.dev):'<span class="mut">none</span>'}</td></tr>`}))+bar};
+V.installations=()=>{const p=PS.inst;let a=[...S.inst].reverse();if(p.ty)a=a.filter(e=>p.ty==='open'?!e.to:p.ty==='closed'?!!e.to:e.type===p.ty);if(p.q){const q=p.q.toLowerCase();a=a.filter(e=>(e.dev+' '+e.sp+' '+e.id).toLowerCase().includes(q))}
+ const {rows,bar}=pager('inst',a);
+ return ph('Installations',`Install, removal and exchange events with effective dates. These decide which meter belongs to a service point on any measurement day.`,['FR-MDM-004','FR-MDM-005','BR effective dating'],`<button class="btn pri" data-a="instNew"${dis('inst.edit')}>Record event</button>`)+
+ `<div class="card" style="margin-bottom:16px"><h3>Which meter was at a service point on a date?</h3><form class="row" data-f="whoInst"><input name="sp" list="dl-sp" placeholder="Service point, e.g. SP-E-30006" value="${esc(p.whoSp||'SP-E-30006')}" style="height:38px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card)"><input type="date" name="d" value="${esc(p.whoD||addD(S.bd,-20))}" style="height:38px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card)"><button class="btn">Look up</button></form>${dl('sp')}${p.who?`<p style="margin:10px 0 0">${p.who}</p>`:''}</div>`+
+ `<div class="filters"><input type="search" id="f-inst-q" data-ps="inst.q" value="${esc(p.q)}" placeholder="Meter, service point or event ID">${sel('inst.ty',[['','All events'],['open','Current installations'],['closed','Ended installations'],['Install','Type: install'],['Exchange','Type: exchange']],p.ty,'Type')}</div>`+
+ table(['Event','Type','Meter','Service point','From','To','Reason','By'],rows.map(e=>`<tr><td class="mono">${esc(e.id)}</td><td>${esc(e.type)}</td><td>${lk('dev',e.dev)}</td><td>${lk('sp',e.sp)}</td><td class="nw">${esc(e.from)}</td><td class="nw">${e.to?esc(e.to):chip('Current','ok')}</td><td class="sm">${esc(e.reason||'')}${e.rmReason?' · removed: '+esc(e.rmReason):''}</td><td class="sm">${esc(uName(e.by))}</td></tr>`))+bar};
+function dl(kind){if(kind==='sp')return `<datalist id="dl-sp">${S.sp.map(s=>`<option value="${esc(s.id)}">`).join('')}</datalist>`;if(kind==='dev')return `<datalist id="dl-dev">${S.dev.map(d=>`<option value="${esc(d.id)}">`).join('')}</datalist>`;if(kind==='devi')return `<datalist id="dl-devi">${S.dev.filter(d=>curInst(d.id)).map(d=>`<option value="${esc(d.id)}">`).join('')}</datalist>`;return ''}
+V.configurations=()=>ph('Device configurations',`Each configuration defines the measuring components (channels) a meter carries. Every meter gets one measuring component per channel.`,['FR-MDM-002','5.1 Device Configuration','5.1 Measuring Component'])+
+ `<div class="grid g3">${Object.entries(S.cfgs).map(([id,c])=>{const n=S.dev.filter(d=>d.cfg===id).length;return `<div class="card"><h3>${esc(c.name)}</h3><div class="facts"><div>ID<b class="mono">${esc(id)}</b></div><div>Service<b>${svcT(c.svc)}</b></div><div>Meters<b>${n}</b></div><div>Measuring components<b>${n*c.ch.length}</b></div></div>
+ ${table(['Channel','Measurement','UOM','Type'],c.ch.map(h=>`<tr><td class="mono">${esc(h.code)}</td><td>${esc(h.mt)}</td><td>${esc(uomL(h.uom))}</td><td>${h.kind==='I'?`Interval ${h.int} min (${1440/h.int}/day)`:'Scalar register'}</td></tr>`))}</div>`}).join('')}</div>
+ <p class="note" style="margin-top:16px">Measuring component ID = meter ID + "." + channel code, for example <span class="mono">EM100001.KWH15</span>. Register dial maximum: electricity ${fmt(MAXR.E,1)} kWh, water ${fmt(MAXR.W,3)} m³ (used by the rollover rule).</p>`;
+
+/* ================= 360 views ================= */
+function dev360(id){const d=DM.get(id);if(!d)return `<p>Meter ${esc(id)} not found.</p>`;const ci=curInst(d.id);const sp=ci?SPM.get(ci.sp):null;const cf=S.cfgs[d.cfg];const P=PRIM[d.svc],G=REGC[d.svc];
+ const days=[];for(let x=addD(S.bd,-30);x<=addD(S.bd,-1);x=addD(x,1))days.push(x);
+ const vals=days.map(x=>dailyTot(d,P,x));const qs=days.map(x=>{const f=S.fm[fkey(d.id,P,x)];if(!f)return null;if(f.st==='Pending')return 'P';if(f.st==='Rejected')return 'R';const c=qCount(f);return c.D?'D':c.E?'E':'V'});
+ const recent=[];for(let i=1;i<=8;i++){const x=addD(S.bd,-i);for(const ch of cf.ch){if(ch.code==='KVARH15')continue;const f=getFinal(d.id,ch.code,x);if(f)recent.push(f)}}
+ const ex=S.exc.filter(e=>e.dev===d.id).slice(0,12);const hist=S.inst.filter(e=>e.dev===d.id);
+ return `<div class="facts"><div>Service<b>${svcT(d.svc)}</b></div><div>Status<b>${st(d.st)}</b></div><div>Manufacturer / model<b>${esc(d.mfr)} ${esc(d.model)}</b></div><div>Serial<b class="mono">${esc(d.serial)}</b></div><div>Configuration<b class="mono">${esc(d.cfg)}</b></div><div>Firmware<b>${esc(d.fw||'—')}</b></div><div>Class<b>${d.cls==='C'?'Commercial':'Residential'}</b></div><div>Installed at<b>${sp?lk('sp',sp.id):'—'}</b></div></div>
+ <div class="row" style="margin-bottom:14px"><button class="btn" data-a="devEdit" data-id="${esc(d.id)}"${dis('md.edit')}>Edit</button>${!ci&&d.st!=='Removed'?`<button class="btn" data-a="instNew" data-dev="${esc(d.id)}"${dis('inst.edit')}>Install</button>`:''}${ci?`<button class="btn" data-a="instNew" data-dev="${esc(d.id)}" data-ty="Remove"${dis('inst.edit')}>Remove</button><button class="btn" data-a="instNew" data-dev="${esc(d.id)}" data-ty="Exchange"${dis('inst.edit')}>Exchange</button>`:''}${req('FR-OPS-001','FR-OPS-002','FR-MDM-001')}</div>
+ <h3 style="font-size:17px;margin:4px 0 6px">Daily ${esc(uomL(chOf(d,P).uom))}, last 30 days</h3>${chart({labels:days.map(dShort),series:[{n:P,c:d.svc==='E'?'var(--el)':'var(--wa)',vals,qs}],type:'bar',h:180,legend:true,legendExtra:' <span>Bar colour = worst day quality: '+['V','E','D','P','R'].map(q=>qb(q)).join(' ')+'</span>'})}
+ <div class="grid g2" style="margin-top:14px"><div><h3 style="font-size:17px;margin-bottom:6px">Measuring components</h3>${table(['Component','Measurement','UOM','Type'],cf.ch.map(h=>`<tr><td class="mono">${esc(d.id+'.'+h.code)}</td><td>${esc(h.mt)}</td><td>${esc(uomL(h.uom))}</td><td>${h.kind==='I'?h.int+' min':'Register'}</td></tr>`))}</div>
+ <div><h3 style="font-size:17px;margin-bottom:6px">Installation history</h3>${table(['Service point','From','To','Type'],hist.map(e=>`<tr><td>${lk('sp',e.sp)}</td><td class="nw">${esc(e.from)}</td><td class="nw">${e.to?esc(e.to):chip('Current','ok')}</td><td>${esc(e.type)}</td></tr>`),'Never installed')}</div></div>
+ <h3 style="font-size:17px;margin:16px 0 6px">Recent measurements</h3>${table(['Date','Channel','#Value','Quality','Status','Source'],recent.map(f=>`<tr class="click" data-a="meas" data-id="${esc(f.k)}"><td class="nw">${esc(f.date)}</td><td class="mono">${esc(f.code)}</td><td class="n">${f.kind==='I'?fmt(sum(f.vals),3):fmt(f.read,3)} ${esc(uomL(f.uom))}</td><td class="nw">${qsum(qCount(f))}</td><td>${st(f.st)}</td><td class="sm mono">${f.syn?'historical':esc(f.imd||'edited')}</td></tr>`),'No measurements')}
+ <h3 style="font-size:17px;margin:16px 0 6px">Exceptions</h3>${excTable(ex,'No exceptions for this meter')}`}
+function sp360(id){const s=SPM.get(id);if(!s)return `<p>Service point ${esc(id)} not found.</p>`;const ci=spCur(id);const hist=S.inst.filter(e=>e.sp===id);const P=PRIM[s.svc];
+ const days=[];for(let x=addD(S.bd,-40);x<=addD(S.bd,-1);x=addD(x,1))days.push(x);const vals=days.map(x=>{const e=spInstAt(id,x);return e?dailyTot(DM.get(e.dev),P,x):null});
+ const marks=[];hist.forEach(e=>{const i=days.indexOf(e.from);if(i>0)marks.push({i,t:e.dev})});
+ const atD=PS.spAt&&PS.spAt[id]||addD(S.bd,-15);const atE=spInstAt(id,atD);
+ const ex=S.exc.filter(e=>e.sp===id).slice(0,10);const uts=S.ut.filter(u=>u.sp===id);
+ return `<div class="facts"><div>Service<b>${svcT(s.svc)}</b></div><div>Status<b>${st(s.st)}</b></div><div>Customer<b>${esc(mask(s.cust))}</b></div><div>Account<b class="mono">${esc(s.acct)}</b></div><div>Address<b>${esc(mask(s.addr))}</b></div><div>District<b>${esc(s.district)}, ${esc(s.gov)}</b></div><div>Tariff<b class="mono">${esc(s.tariff)}</b></div><div>Meter now<b>${ci?lk('dev',ci.dev):'none'}</b></div></div>
+ <div class="row" style="margin-bottom:14px"><button class="btn" data-a="spEdit" data-id="${esc(id)}"${dis('md.edit')}>Edit</button>${!ci?`<button class="btn" data-a="instNew" data-sp="${esc(id)}"${dis('inst.edit')}>Install a meter</button>`:''}<button class="btn" data-a="utNew" data-sp="${esc(id)}"${dis('usage.run')}>Calculate usage</button>${req('FR-MDM-003','FR-MDM-005','FR-OPS-001')}</div>
+ <h3 style="font-size:17px;margin:4px 0 6px">Daily consumption across meter exchanges, last 40 days</h3>${chart({labels:days.map(dShort),series:[{n:'Daily '+uomL(s.svc==='E'?'kWh':'m3'),c:s.svc==='E'?'var(--el)':'var(--wa)',vals}],h:180,marks,legend:true})}
+ <div class="card" style="margin:14px 0"><h3 style="font-size:17px">Meter on a given date ${req('FR-MDM-005')}</h3><div class="row"><input type="date" value="${esc(atD)}" data-c="spAt" data-id="${esc(id)}" style="height:38px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card)"><span>${atE?`On ${dLabel(atD)} the meter was <b>${esc(atE.dev)}</b> (installed ${esc(atE.from)}${atE.to?', removed '+esc(atE.to):''}).`:`No meter was installed on ${dLabel(atD)}.`}</span></div></div>
+ <div class="grid g2"><div><h3 style="font-size:17px;margin-bottom:6px">Installation history</h3>${table(['Meter','From','To','Type'],hist.map(e=>`<tr><td>${lk('dev',e.dev)}</td><td class="nw">${esc(e.from)}</td><td class="nw">${e.to?esc(e.to):chip('Current','ok')}</td><td>${esc(e.type)}${e.rmReason?' · '+esc(e.rmReason):''}</td></tr>`),'No installations')}</div>
+ <div><h3 style="font-size:17px;margin-bottom:6px">Usage transactions</h3>${table(['ID','Period','Status'],uts.map(u=>`<tr class="click" data-a="ut" data-id="${esc(u.id)}"><td class="mono">${esc(u.id)}</td><td class="nw">${esc(u.from)} → ${esc(u.to)}</td><td>${st(u.st)}</td></tr>`),'None yet')}</div></div>
+ <h3 style="font-size:17px;margin:16px 0 6px">Exceptions</h3>${excTable(ex,'No exceptions at this service point')}`}
+function excTable(list,empty){return table(['Exception','Rule','Severity','Status','Meter','Date','Reason','Assignee'],list.map(e=>`<tr class="click" data-a="exc" data-id="${esc(e.id)}"><td class="mono nw">${esc(e.id)}</td><td class="mono">${esc(e.rule)}</td><td>${sevC(e.sev)}</td><td>${st(e.st)}</td><td class="nw">${esc(e.dev)}</td><td class="nw">${esc(e.date)}</td><td class="sm">${esc(e.msg)}</td><td class="sm nw">${e.user?esc(uName(e.user)):'<span class="mut">—</span>'}</td></tr>`),empty)}
+
+/* ================= master data forms ================= */
+function devForm(id){const d=id?DM.get(id):null;const isNew=!d;
+ return `<form data-f="dev" data-id="${esc(id||'')}"><div class="fgrid"><label class="fld">Meter ID *<input name="id" value="${esc(d?d.id:'')}" ${d?'readonly':''} placeholder="EM1xxxxx or WM2xxxxx" required></label>
+ <label class="fld">Service *${isNew?fsel('svc',[['E','Electricity'],['W','Water']],'E'):`<input value="${d.svc==='E'?'Electricity':'Water'}" readonly>`}</label>
+ <label class="fld">Configuration *${fsel('cfg',Object.entries(S.cfgs).map(([k,c])=>[k,k+' – '+c.name]),d?d.cfg:'CFG-E1P')}</label>
+ <label class="fld">Status *${fsel('st',[['In Stock','In stock'],['Active','Active'],['Faulty','Faulty'],['Removed','Removed']],d?d.st:'In Stock')}</label>
+ <label class="fld">Manufacturer *<input name="mfr" value="${esc(d?d.mfr:'')}"></label><label class="fld">Model *<input name="model" value="${esc(d?d.model:'')}"></label>
+ <label class="fld">Serial number *<input name="serial" value="${esc(d?d.serial:'')}"></label><label class="fld">Firmware<input name="fw" value="${esc(d?d.fw:'')}"></label>
+ <label class="fld">Customer class (drives sample profile)${fsel('cls',[['R','Residential'],['C','Commercial']],d?d.cls:'R')}</label></div>
+ <p class="note" style="margin-top:12px">Validation: unique meter ID (FR-MDM-001), mandatory fields, ID prefix matches service, configuration matches service (FR-MDM-006).</p>
+ <div class="row" style="margin-top:12px"><button class="btn pri">${isNew?'Create meter':'Save changes'}</button><span id="ferr" class="bad-t sm"></span></div></form>`}
+function spForm(id){const s=id?SPM.get(id):null;
+ return `<form data-f="sp" data-id="${esc(id||'')}"><div class="fgrid"><label class="fld">Service point ID *<input name="id" value="${esc(s?s.id:'')}" ${s?'readonly':''} placeholder="SP-E-3xxxx or SP-W-4xxxx"></label>
+ <label class="fld">Service *${s?`<input value="${s.svc==='E'?'Electricity':'Water'}" readonly>`:fsel('svc',[['E','Electricity'],['W','Water']],'E')}</label>
+ <label class="fld">Customer name *<input name="cust" value="${esc(s?s.cust:'')}" ${can('pii')?'':'disabled'}></label><label class="fld">Account *<input name="acct" value="${esc(s?s.acct:'AC'+(4000000+Math.floor(Math.random()*999999)))}"></label>
+ <label class="fld full">Address *<input name="addr" value="${esc(s?s.addr:'')}" ${can('pii')?'':'disabled'}></label>
+ <label class="fld">District *${fsel('district',DISTRICTS.map(d=>[d[0],d[0]+', '+d[1]]),s?s.district:'Nasr City')}</label><label class="fld">Class${fsel('cls',[['R','Residential'],['C','Commercial']],s?s.cls:'R')}</label>
+ <label class="fld">Tariff *${fsel('tariff',[['E-RES-T1','E-RES-T1'],['E-COM-T2','E-COM-T2'],['W-RES','W-RES'],['W-COM','W-COM']],s?s.tariff:'E-RES-T1')}</label><label class="fld">Status${fsel('st',[['Active','Active'],['Pending install','Pending install'],['Inactive','Inactive']],s?s.st:'Pending install')}</label></div>
+ <div class="row" style="margin-top:12px"><button class="btn pri">${s?'Save changes':'Create service point'}</button><span id="ferr" class="bad-t sm"></span></div></form>`}
+function instForm(o){const ty=o.ty||'Install';
+ return `<form data-f="inst"><div class="fgrid"><label class="fld">Event type *${fsel('ty',[['Install','Install'],['Remove','Remove'],['Exchange','Exchange (remove + install new)']],ty)}</label>
+ <label class="fld">Effective date *<input type="date" name="d" value="${esc(S.bd)}"></label>
+ <label class="fld">Meter *<input name="dev" list="dl-dev" value="${esc(o.dev||'')}" placeholder="Meter to install or remove"></label>
+ <label class="fld">Service point (install)<input name="sp" list="dl-sp" value="${esc(o.sp||'')}" placeholder="Needed for install"></label>
+ <label class="fld">New meter (exchange)<input name="nd" list="dl-dev" placeholder="In-stock meter of same service"></label>
+ <label class="fld">Reason<input name="reason" placeholder="e.g. New connection, display fault"></label></div>${dl('dev')}${dl('sp')}
+ <p class="note" style="margin-top:12px">Checks: meter in stock to install; service types match; the service point has no other active meter of that service; removal date not before install date; no overlapping periods (FR-MDM-004, FR-MDM-006). After recording an install, reprocess any IMD records that failed the installation rule.</p>
+ <div class="row" style="margin-top:12px"><button class="btn pri">Record event</button><span id="ferr" class="bad-t sm"></span></div></form>`}
+
+/* ================= ingestion ================= */
+V.ingestion=()=>{const t=PS.ing.tab;const tabs=[['feed','Live feed'],['upload','Upload file'],['compose','Compose message'],['imd','Initial measurement data']];
+ return ph('Measurement ingestion',`Messages from the approved meter data source land here as initial measurement data (IMD) and pass through VEE. Malformed payloads are rejected, repeated message IDs are ignored.`,['FR-MEAS-001','FR-MEAS-002','FR-MEAS-005','FR-MEAS-006','FR-MEAS-007'])+
+ `<div class="tabs" role="tablist">${tabs.map(([k,n])=>`<button role="tab" class="${t===k?'on':''}" data-a="ingTab" data-t="${k}">${n}</button>`).join('')}</div>`+(t==='feed'?ingFeed():t==='upload'?ingUpload():t==='compose'?ingCompose():ingImd())};
+function ingFeed(){const td=ymd(new Date());const msgs=S.ifm.filter(m=>m.if==='IF-01'||m.if==='IF-02');const tm=msgs.filter(m=>m.ts.slice(0,10)===td);const cnt=o=>tm.filter(m=>m.outcome===o).length;
+ return `<div class="grid g2">${feedCard()}<div class="card"><h3>Today's inbound messages</h3><div class="grid g4" style="margin-bottom:12px">${[['Accepted','ok'],['Rejected','r'],['Duplicate','']].map(([o,c])=>`<div class="kpi ${c}"><div class="l">${o}</div><div class="v">${cnt(o)}</div></div>`).join('')}<div class="kpi"><div class="l">IMD in error</div><div class="v">${S.imd.filter(m=>m.st==='Error').length}</div></div></div>
+ <p class="sm mut">Message rules: every message needs msgId, meterId, a valid date not after the business date, and channels with a code, unit and values or a reading. A repeated msgId is a duplicate. Same content under a new msgId creates no new measurement; different content for the same meter-day creates a new version and keeps the old one in history.</p></div></div>
+ <h3 style="font-size:18px;margin:18px 0 8px">Message log</h3>`+table(['Time','Interface','Message ID','Meter','Date','Outcome','Detail'],msgs.slice(0,40).map(m=>`<tr class="click" data-a="ifm" data-id="${esc(m.id)}"><td class="mono nw">${esc(m.ts.slice(11))}</td><td class="mono">${esc(m.if)}</td><td class="mono sm">${esc(m.msg)}</td><td class="nw">${esc(m.meter||'—')}</td><td class="nw">${esc(m.date)}</td><td>${st(m.outcome)}</td><td class="sm">${esc(m.err||(m.res?'VEE: '+m.res:''))}</td></tr>`))}
+function ingUpload(){return `<div class="grid g2"><div class="card"><h3>Upload readings file</h3><p class="sm mut" style="margin-top:0">CSV or JSON. Each row or object is one channel of one meter-day; rows with the same msg_id form one message. Choose a file or paste its text below.</p>
+ <input type="file" id="upfile" accept=".csv,.json,.txt" data-c="upfile" style="margin-bottom:10px">
+ <label class="fld">File content<textarea id="uptext" rows="10" placeholder="Paste CSV or JSON here"></textarea></label>
+ <div class="row" style="margin-top:10px"><button class="btn pri" data-a="upload"${dis('ing.run')}>Process file</button><span class="sm mut">Processed with source "File upload".</span></div><div id="upres" style="margin-top:10px">${PS.ing.upres||''}</div></div>
+ <div class="card"><h3>Templates</h3><p class="sm mut" style="margin-top:0">Sample files for two real meters of this simulator, D-1. Load one into the box, change values, process it.</p>
+ <div class="row" style="margin-bottom:12px"><button class="btn" data-a="tpl" data-k="csv">Load CSV sample</button><button class="btn" data-a="tpl" data-k="json">Load JSON sample</button></div>
+ <h3 style="font-size:16px">CSV columns</h3><pre class="mono note" style="white-space:pre-wrap">msg_id,meter_id,date,channel,uom,reading,values
+values = interval values separated by ";" (96 for 15-min, 24 for hourly)
+reading = register value (leave values empty)</pre>
+ <h3 style="font-size:16px">JSON message</h3><pre class="mono note" style="white-space:pre-wrap">{"msgId":"…","meterId":"EM100001","date":"YYYY-MM-DD",
+ "channels":[{"code":"KWH15","uom":"kWh","values":[…96]},
+             {"code":"REGKWH","uom":"kWh","reading":12345.6}]}</pre></div></div>`}
+function sampleMsgs(){const d1=addD(S.bd,-1);const e=S.dev.find(d=>d.svc==='E'&&instAt(d.id,d1)),w=S.dev.find(d=>d.svc==='W'&&instAt(d.id,d1));const tag=Date.now().toString(36).toUpperCase();
+ return [e,w].map((d,i)=>{const m=genMsg(d,d1,null);m.msgId='UP-'+tag+'-'+(i+1);m.channels=m.channels.filter(c=>c.code!=='KVARH15');return m})}
+function ingCompose(){const c=PS.cmp||{};return `<div class="grid g2"><div class="card"><h3>Compose a test message</h3><form data-f="cmpGen"><div class="fgrid"><label class="fld">Meter<input name="dev" list="dl-dev" value="${esc(c.dev||'EM100002')}"></label><label class="fld">Measurement date<input type="date" name="d" value="${esc(c.d||addD(S.bd,-1))}"></label>
+ <label class="fld full">Inject a defect${fsel('def',[['','None – clean data'],...Object.entries(DEFECTS).filter(([k])=>k!=='dup')],c.def||'')}</label></div>${dl('dev')}<div class="row" style="margin-top:10px"><button class="btn">Generate payload</button></div></form>
+ <p class="note" style="margin-top:12px">The payload is editable. Change a value, remove a field or reuse a message ID to see how ingestion and VEE react.</p></div>
+ <div class="card"><h3>Payload</h3><label class="fld"><textarea id="cmptext" rows="16">${esc(c.txt||'')}</textarea></label><div class="row" style="margin-top:10px"><button class="btn pri" data-a="sendMsg"${dis('ing.run')}>Send to MDMS</button><button class="btn" data-a="copy" data-t="cmptext">Copy</button></div><div style="margin-top:10px">${c.res||''}</div></div></div>`}
+function ingImd(){const p=PS.imd;let a=S.imd;if(p.st)a=a.filter(m=>m.st===p.st);if(p.src)a=a.filter(m=>m.src===p.src);if(p.q){const q=p.q.toLowerCase();a=a.filter(m=>(m.id+' '+m.dev+' '+m.msg+' '+m.corr).toLowerCase().includes(q))}
+ const {rows,bar}=pager('imd',a);const cnt=s=>S.imd.filter(m=>m.st===s).length;
+ return `<div class="row" style="margin-bottom:10px">${['Final','Held','Error','Duplicate','Rejected'].map(s=>`${st(s)} <span class="sm" style="margin-right:10px">${cnt(s)}</span>`).join('')}</div>
+ <div class="filters"><input type="search" id="f-imd-q" data-ps="imd.q" value="${esc(p.q)}" placeholder="IMD ID, meter, message ID, correlation ID">${sel('imd.st',[['','All statuses'],['Final','Final'],['Held','Held'],['Error','Error'],['Duplicate','Duplicate'],['Rejected','Rejected']],p.st,'Status')}${sel('imd.src',[['','All sources'],['IF','Interface feed'],['UPLOAD','File upload'],['MANUAL','Manual message']],p.src,'Source')}
+ <button class="btn" data-a="reAll"${dis('ing.reprocess')}>Reprocess all in error</button></div>`+
+ table(['IMD','Received','Source','Meter','Channel','Date','Status','Detail'],rows.map(m=>`<tr class="click" data-a="imd" data-id="${esc(m.id)}"><td class="mono nw">${esc(m.id)}</td><td class="mono nw sm">${esc(m.rcv.slice(5))}</td><td class="sm">${esc(SRCL[m.src])}</td><td class="nw">${esc(m.dev)}</td><td class="mono">${esc(m.code)}</td><td class="nw">${esc(m.date)}</td><td>${st(m.st)}</td><td class="sm">${esc(m.err||'')}</td></tr>`))+bar}
+function imdDetail(id){const m=S.imd.find(x=>x.id===id);if(!m)return '<p>Not found</p>';const ex=S.exc.filter(e=>e.imd===m.id);const dev=DM.get(m.dev);const ch=dev?chOf(dev,m.code):null;
+ return `<div class="facts"><div>Status<b>${st(m.st)}</b></div><div>Message ID<b class="mono">${esc(m.msg)}</b></div><div>Correlation ID<b class="mono">${esc(m.corr)}</b></div><div>Source<b>${esc(SRCL[m.src])} · ${esc(m.if)}</b></div><div>Meter<b>${dev?lk('dev',m.dev):esc(m.dev)}</b></div><div>Channel / unit<b>${esc(m.code)} · ${esc(uomL(m.uom))}</b></div><div>Measurement date<b>${esc(m.date)}</b></div><div>Received<b>${esc(m.rcv)}</b></div><div>Final measurement<b>${m.fk&&S.fm[m.fk]?lk('meas',m.fk,'v'+S.fm[m.fk].ver+' · '+S.fm[m.fk].st):'—'}</b></div></div>
+ ${m.err?`<p class="note bad-t">${esc(m.err)}</p>`:''}<div class="row" style="margin:10px 0 14px"><button class="btn pri" data-a="imdRe" data-id="${esc(m.id)}"${dis('ing.reprocess')}${['Error','Held','Rejected'].includes(m.st)?'':' disabled'}>Reprocess</button>${req('FR-MEAS-002','FR-MEAS-004','FR-MEAS-006','FR-MEAS-007')}</div>
+ <h3 style="font-size:17px;margin-bottom:6px">Raw payload as received</h3>${m.kind==='I'?(m.vals?chart({labels:m.vals.map((v,i)=>ch?tIdx(i,ch.int):String(i)),series:[{n:m.code+' (raw)',c:'var(--mut)',vals:m.vals,qs:m.vals.map(v=>v==null||v<0?'R':null)}],h:170,dp:3})+`<p class="sm mut">${m.vals.length} values · ${m.vals.filter(v=>v==null).length} missing · ${m.vals.filter(v=>v!=null&&v<0).length} negative · total ${fmt(sum(m.vals),3)}</p>`:'<p class="note">Raw values archived; the final measurement keeps the processed values and every changed original.</p>'):`<p>Register reading <b>${fmt(m.read,3)} ${esc(uomL(m.uom))}</b></p>`}
+ <h3 style="font-size:17px;margin:14px 0 6px">Processing history</h3><div class="tl">${m.hist.map(h=>`<div><b>${esc(h.a)}</b><br><span class="mut">${esc(h.t)} · ${esc(uName(h.u))}</span></div>`).join('')}</div>
+ <h3 style="font-size:17px;margin:14px 0 6px">Exceptions raised</h3>${excTable(ex,'None')}`}
+
+/* ================= measurements ================= */
+V.measurements=()=>{const p=PS.meas;const date=p.date||addD(S.bd,-1);const rows=[];
+ for(const d of S.dev){if(p.svc&&d.svc!==p.svc)continue;if(p.q&&!d.id.toLowerCase().includes(p.q.toLowerCase()))continue;const e=instAt(d.id,date);if(!e)continue;
+  const chs=S.cfgs[d.cfg].ch.filter(c=>p.ch==='all'||(p.ch==='prim'?c.code===PRIM[d.svc]:p.ch==='reg'?c.kind==='S':true));
+  for(const c of chs){const f=getFinal(d.id,c.code,date);rows.push({d,e,c,f,st:f?f.st:'Missing'})}}
+ const cnt={Final:0,Pending:0,Rejected:0,Missing:0};rows.forEach(r=>cnt[r.st]++);const fl=p.st?rows.filter(r=>r.st===p.st):rows;const {rows:pr,bar}=pager('meas',fl);
+ return ph('Measurements',`Final measurements by meter, channel and day, with value, unit, source and quality. Days up to ${dLabel(S.histEnd)} come from the historical load; later days come from ingestion.`,['FR-MEAS-003','FR-MEAS-004','FR-VEE-006','FR-OPS-001','FR-OPS-002'])+
+ `<div class="filters"><input type="date" data-ps="meas.date" value="${esc(date)}" aria-label="Measurement date"><input type="search" id="f-meas-q" data-ps="meas.q" value="${esc(p.q)}" placeholder="Meter ID">${sel('meas.svc',[['','All services'],['E','Electricity'],['W','Water']],p.svc,'Service')}${sel('meas.ch',[['prim','Main interval channel'],['reg','Registers'],['all','All channels']],p.ch,'Channel')}${sel('meas.st',[['','All statuses'],['Final','Final'],['Pending','Pending (held)'],['Rejected','Rejected'],['Missing','Missing']],p.st,'Status')}</div>
+ <div class="row" style="margin-bottom:10px">${Object.entries(cnt).map(([k,v])=>`${k==='Missing'?chip('Missing','bad'):st(k)} <span class="sm" style="margin-right:10px">${v}</span>`).join('')}<span class="sm mut">Quality: ${Object.entries(QN).map(([k,v])=>qb(k)+' '+v).join(' · ')}</span></div>`+
+ table(['Meter','Service point','Channel','#Value','Quality','Status','Version','Source'],pr.map(({d,e,c,f})=>f?`<tr class="click" data-a="meas" data-id="${esc(f.k)}"><td class="nw"><b>${esc(d.id)}</b></td><td class="nw">${esc(e.sp)}</td><td class="mono">${esc(c.code)}</td><td class="n">${f.kind==='I'?fmt(sum(f.vals),3):fmt(f.read,3)} ${esc(uomL(f.uom))}</td><td class="nw">${qsum(qCount(f))}</td><td>${st(f.st)}</td><td class="n">v${f.ver||1}</td><td class="sm mono">${f.syn?'historical load':esc(f.imd||'manual')}</td></tr>`:
+  `<tr><td class="nw"><b>${esc(d.id)}</b></td><td class="nw">${esc(e.sp)}</td><td class="mono">${esc(c.code)}</td><td class="n mut">—</td><td></td><td>${chip('Missing','bad')}</td><td></td><td class="sm mut">not received</td></tr>`))+bar};
+function measDetail(k){const [devId,code,date]=k.split('|');const f=getFinal(devId,code,date);const dev=DM.get(devId);if(!dev)return '<p>Unknown meter</p>';const ch=chOf(dev,code);const e=instAt(devId,date);
+ const nav=`<div class="row" style="margin-bottom:12px"><button class="btn sm" data-a="measNav" data-id="${esc(fkey(devId,code,addD(date,-1)))}">‹ Previous day</button><button class="btn sm" data-a="measNav" data-id="${esc(fkey(devId,code,addD(date,1)))}"${addD(date,1)>=S.bd?' disabled':''}>Next day ›</button>${S.cfgs[dev.cfg].ch.filter(c=>c.code!==code).map(c=>`<button class="btn sm" data-a="measNav" data-id="${esc(fkey(devId,c.code,date))}">${esc(c.code)}</button>`).join('')}</div>`;
+ if(!f)return nav+`<p class="note">No measurement for ${esc(devId)} ${esc(code)} on ${dLabel(date)}. ${e?'The meter was installed; the data has not been received.':'The meter was not installed at a service point on this day.'}</p>`;
+ const ex=S.exc.filter(x=>x.fk===f.k||(x.dev===devId&&x.code===code&&x.date===date));const edit=PS.me&&PS.me.k===k&&PS.me.edit;const canE=can('meas.edit');
+ const facts=`<div class="facts"><div>Meter<b>${lk('dev',devId)}</b></div><div>Service point that day<b>${e?lk('sp',e.sp):'—'}</b></div><div>Channel<b>${esc(code)} · ${esc(ch.mt)}</b></div><div>Date<b>${dLabel(date)}</b></div><div>Status<b>${st(f.st)}</b></div><div>Version<b>v${f.ver||1}</b></div><div>Source<b>${f.syn?'Historical load':f.imd?lk('imd',f.imd):'Manual'}</b></div><div>${f.kind==='I'?'Day total':'Reading'}<b>${f.kind==='I'?fmt(sum(f.vals),3):fmt(f.read,3)} ${esc(uomL(f.uom))}</b></div></div>`;
+ const acts=`<div class="row" style="margin-bottom:12px">${f.kind==='I'?`<button class="btn" data-a="mEdit" data-id="${esc(k)}"${dis('meas.edit')}>${edit?'Cancel editing':'Edit values'}</button><select id="mEstM" aria-label="Estimation method">${Object.entries(METHODS).map(([a,b])=>`<option value="${a}">${b}</option>`).join('')}</select><button class="btn" data-a="mEst" data-id="${esc(k)}"${dis('meas.edit')}>Estimate invalid / missing</button>`:''}
+  ${f.st==='Pending'?`<button class="btn pri" data-a="mAccept" data-id="${esc(k)}"${dis('meas.edit')}>Accept as is</button>`:''}${f.st!=='Rejected'?`<button class="btn" data-a="mReject" data-id="${esc(k)}"${dis('meas.edit')}>Reject data</button>`:''}${req('FR-VEE-003','FR-VEE-004','FR-VEE-006')}</div>`;
+ let body='';
+ if(f.kind==='I'){const qs=f.vals.map((v,i)=>qOf(f,i));const c=qCount(f);
+  body=`<div class="row" style="margin-bottom:6px">${qsum(c)}${f.est?`<span class="sm mut">Estimation: ${esc(METHODS[f.est]||f.est)}</span>`:''}${(f.notes||[]).length?`<span class="sm mut">· ${esc(f.notes.join('; '))}</span>`:''}</div>`+
+  chart({labels:f.vals.map((v,i)=>tIdx(i,ch.int)),series:[{n:code+' '+uomL(f.uom),c:dev.svc==='E'?'var(--el)':'var(--wa)',vals:f.vals,qs}],h:200,dp:3,ticks:12})+
+  `<form data-f="measEdit" data-k="${esc(k)}"><div class="vals" style="margin-top:12px"><table><thead><tr><th>Interval</th><th class="n">Value (${esc(uomL(f.uom))})</th><th>Quality</th><th class="n">Original</th></tr></thead><tbody>${f.vals.map((v,i)=>`<tr${f.orig&&f.orig[i]!==undefined?' class="chg"':''}><td class="mono">${tIdx(i,ch.int)}–${tIdx(i+1,ch.int)}</td><td class="n">${edit?`<input name="v${i}" value="${v==null?'':v}" inputmode="decimal" aria-label="Value ${tIdx(i,ch.int)}">`:(v==null?'<span class="bad-t">missing</span>':fmt(v,3))}</td><td>${qb(qs[i])}</td><td class="n mut">${f.orig&&f.orig[i]!==undefined?(f.orig[i]==null?'missing':fmt(f.orig[i],3)):''}</td></tr>`).join('')}</tbody></table></div>
+  ${edit?`<div class="fgrid" style="margin-top:12px"><label class="fld full">Reason for correction *<input name="reason" required placeholder="e.g. Confirmed with field read; spike caused by test load"></label><label class="row sm full"><input type="checkbox" name="fin" ${f.st==='Pending'?'checked':''}> Mark final and resolve linked exceptions when no values are missing</label></div><div class="row" style="margin-top:10px"><button class="btn pri">Save correction</button><span id="ferr" class="bad-t sm"></span></div>`:''}</form>`}
+ else{const prev=getRead(dev,code,addD(date,-1));let adv=prev!=null?f.read-prev:null;if(adv!=null&&adv<0&&f.roll)adv+=MAXR[dev.svc]+(dev.svc==='E'?0.1:0.001);
+  body=`<div class="facts"><div>Previous reading<b>${fmt(prev,3)}</b></div><div>This reading<b>${fmt(f.read,3)}</b></div><div>Advance<b>${fmt(adv,3)} ${esc(uomL(f.uom))}</b></div><div>Interval sum same day<b>${(()=>{const fi=getFinal(devId,PRIM[dev.svc],date);return fi?fmt(sum(fi.vals),3):'—'})()}</b></div></div>${f.roll?'<p class="note">Dial rollover detected and accepted.</p>':''}${(f.notes||[]).length?`<p class="sm mut">${esc(f.notes.join('; '))}</p>`:''}
+  <form data-f="measEdit" data-k="${esc(k)}" class="row"><label class="fld">Corrected reading<input name="read" value="${esc(f.read)}"${canE?'':' disabled'}></label><label class="fld" style="flex:1">Reason *<input name="reason"${canE?'':' disabled'}></label><button class="btn"${dis('meas.edit')}>Save correction</button><span id="ferr" class="bad-t sm"></span></form>`}
+ return nav+facts+acts+body+`<div class="grid g2" style="margin-top:16px"><div><h3 style="font-size:17px;margin-bottom:6px">Change history</h3><div class="tl">${(f.hist||[]).length?f.hist.map(h=>`<div><b>${esc(h.a)}</b>${h.r?'<br>Reason: '+esc(h.r):''}${h.ch?`<br><span class="sm">${h.ch.slice(0,6).map(([i,b,a])=>`${ch.int?tIdx(i,ch.int):''} ${b==null?'missing':fmt(b,3)} → ${fmt(a,3)}`).join(' · ')}${h.ch.length>6?' …':''}</span>`:''}<br><span class="mut">${esc(h.t)} · ${esc(uName(h.u))}</span></div>`).join(''):'<div>Historical load, unchanged.</div>'}</div></div><div><h3 style="font-size:17px;margin-bottom:6px">Exceptions</h3>${excTable(ex,'None')}</div></div>`}
+
+/* ================= exceptions ================= */
+V.exceptions=()=>{const p=PS.exc;let a=S.exc;if(p.st==='active')a=a.filter(e=>ACTIVE.includes(e.st));else if(p.st)a=a.filter(e=>e.st===p.st);if(p.sev)a=a.filter(e=>e.sev===p.sev);if(p.rule)a=a.filter(e=>e.rule===p.rule);if(p.svc)a=a.filter(e=>e.svc===p.svc);if(p.mine)a=a.filter(e=>e.user===S.user);
+ if(p.q){const q=p.q.toLowerCase();a=a.filter(e=>(e.id+' '+e.dev+' '+e.sp+' '+e.msg).toLowerCase().includes(q))}const {rows,bar}=pager('exc',a);const nsel=Object.keys(p.sel).filter(k=>p.sel[k]).length;
+ const workers=S.users.filter(u=>u.on&&['DQA','OPS','ADM'].includes(u.role));
+ return ph('Exceptions',`Work items raised by VEE and processing rules. Errors hold the measurement until resolved; warnings let it through for review. Lifecycle: Open → Assigned → In Progress → Resolved, Waived or Closed.`,['FR-VEE-002','FR-VEE-005','FR-OPS-003','BR traceable until closed'])+
+ `<div class="filters"><input type="search" id="f-exc-q" data-ps="exc.q" value="${esc(p.q)}" placeholder="Exception, meter, SP or reason">${sel('exc.st',[['active','Active (open, assigned, in progress)'],['','All statuses'],['Open','Open'],['Assigned','Assigned'],['In Progress','In progress'],['Resolved','Resolved'],['Waived','Waived'],['Closed','Closed']],p.st,'Status')}${sel('exc.sev',[['','All severities'],['Error','Error'],['Warning','Warning']],p.sev,'Severity')}${sel('exc.rule',[['','All rules'],...S.rules.map(r=>[r.code,r.code+' – '+r.name])],p.rule,'Rule')}${sel('exc.svc',[['','All services'],['E','Electricity'],['W','Water']],p.svc,'Service')}<label class="nw sm"><input type="checkbox" data-ps="exc.mine"${p.mine?' checked':''}> Assigned to me</label></div>
+ <div class="row" style="margin-bottom:10px"><span class="sm">${nsel} selected</span><select id="bulkU" aria-label="Assign to">${workers.map(u=>`<option value="${esc(u.id)}">${esc(u.name)} (${u.role})</option>`).join('')}</select><button class="btn sm" data-a="excBulk"${dis('exc.assign')}${nsel?'':' disabled'}>Assign selected</button><button class="btn sm" data-a="excSelPage">Select page</button><button class="btn sm" data-a="excSelNone">Clear</button></div>`+
+ `<div class="scroll"><table><thead><tr><th></th><th>Exception</th><th>Rule</th><th>Severity</th><th>Status</th><th>Meter</th><th>Date</th><th>Reason</th><th>Assignee</th><th class="n">Age</th></tr></thead><tbody>${rows.length?rows.map(e=>`<tr class="click" data-a="exc" data-id="${esc(e.id)}"><td><input type="checkbox" data-c="excSel" data-id="${esc(e.id)}"${p.sel[e.id]?' checked':''} aria-label="Select ${esc(e.id)}"></td><td class="mono nw">${esc(e.id)}</td><td class="mono">${esc(e.rule)}</td><td>${sevC(e.sev)}</td><td>${st(e.st)}</td><td class="nw">${esc(e.dev)}</td><td class="nw">${esc(e.date)}</td><td class="sm">${esc(e.msg)}</td><td class="sm nw">${e.user?esc(uName(e.user)):'<span class="mut">—</span>'}</td><td class="n sm">${age(e.created)}</td></tr>`).join(''):`<tr><td colspan="10" class="empty">No exceptions match. ${p.st==='active'?'Start the live feed to generate more.':''}</td></tr>`}</tbody></table></div>`+bar};
+function age(ts){const m=Math.max(0,Math.round((Date.now()-new Date(ts.replace(' ','T')).getTime())/60000));return m<60?m+' min':m<1440?Math.round(m/60)+' h':Math.round(m/1440)+' d'}
+function excDetail(id){const e=S.exc.find(x=>x.id===id);if(!e)return '<p>Not found</p>';const f=e.fk?S.fm[e.fk]:null;const im=S.imd.find(x=>x.id===e.imd);const rule=S.rules.find(r=>r.code===e.rule)||{name:e.rule,desc:''};const active=ACTIVE.includes(e.st);
+ const workers=S.users.filter(u=>u.on&&['DQA','OPS','ADM'].includes(u.role));
+ const res=[];if(f&&f.st==='Pending'){res.push(['accept','Accept data as is'],['estimate','Estimate invalid / missing intervals'],['reject','Reject the data'])}else if(!e.fk&&im&&im.st==='Error'){res.push(['reprocess','Reprocess IMD (after fixing master data or rules)'],['rejectimd','Reject the record at source'])}res.push(['noaction','Confirmed – no data change needed']);
+ const dev=DM.get(e.dev);const ch=dev?chOf(dev,e.code):null;
+ return `<div class="facts"><div>Rule<b>${esc(e.rule)} · ${esc(rule.name)}</b></div><div>Severity<b>${sevC(e.sev)}${e.block?' <span class="sm mut">holds data</span>':''}</b></div><div>Status<b>${st(e.st)}</b></div><div>Assignee<b>${e.user?esc(uName(e.user)):'—'}</b></div><div>Meter<b>${dev?lk('dev',e.dev):esc(e.dev)}</b></div><div>Service point<b>${e.sp?lk('sp',e.sp):'—'}</b></div><div>Channel · date<b>${esc(e.code)} · ${esc(e.date)}</b></div><div>Source record<b>${im?lk('imd',im.id):'—'}</b></div><div>Measurement<b>${f?lk('meas',f.k,'v'+f.ver+' · '+f.st):'—'}</b></div><div>Created<b>${esc(e.created)}</b></div></div>
+ <p style="margin:0 0 4px"><b>${esc(e.msg)}</b></p>${e.det?`<p class="mut" style="margin:0 0 10px">${esc(e.det)}</p>`:''}<p class="sm mut">Rule: ${esc(rule.desc)}</p>${e.res?`<p class="note">Resolution: ${esc(e.res)}</p>`:''}
+ ${f&&f.kind==='I'&&ch?chart({labels:f.vals.map((v,i)=>tIdx(i,ch.int)),series:[{n:e.code,c:dev.svc==='E'?'var(--el)':'var(--wa)',vals:f.vals,qs:f.vals.map((v,i)=>qOf(f,i))}],h:160,dp:3,ticks:12}):''}
+ <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Work this exception</h3>${active?`
+ <form data-f="excAct" data-id="${esc(e.id)}"><div class="row" style="margin-bottom:10px"><select name="u" aria-label="Assign to">${workers.map(u=>`<option value="${esc(u.id)}"${u.id===e.user?' selected':''}>${esc(u.name)} (${u.role})</option>`).join('')}</select><button class="btn sm" name="act" value="assign"${dis('exc.assign')}>Assign</button>${e.st!=='In Progress'?`<button class="btn sm" name="act" value="start"${dis('exc.work')}>Start work</button>`:''}</div>
+ <label class="fld">Resolution${fsel('how',res,res[0][0])}</label><label class="fld" style="margin-top:8px">Estimation method (if estimating)${fsel('m',Object.entries(METHODS),'interp')}</label>
+ <label class="fld" style="margin-top:8px">Note<input name="note" placeholder="What was checked or done"></label>
+ <div class="row" style="margin-top:10px"><button class="btn pri" name="act" value="resolve"${dis('exc.work')}>Resolve</button>${e.sev==='Warning'?`<button class="btn" name="act" value="waive"${dis('exc.work')}>Waive</button>`:''}<button class="btn" name="act" value="comment"${can('exc.work')||can('exc.assign')?'':' disabled'}>Add comment</button>${f?`<button class="btn" type="button" data-a="meas" data-id="${esc(f.k)}">Open editor</button>`:''}</div><span id="ferr" class="bad-t sm"></span></form>`:
+ `<p class="mut">This exception is ${esc(e.st.toLowerCase())}.</p>${e.st!=='Closed'?`<form data-f="excAct" data-id="${esc(e.id)}"><input type="hidden" name="note" value=""><button class="btn" name="act" value="close"${dis('exc.work')}>Close</button></form>`:''}`}</div>
+ <div><h3 style="font-size:17px;margin-bottom:6px">History</h3><div class="tl">${e.hist.map(h=>`<div><b>${esc(h.a)}</b><br><span class="mut">${esc(h.t)} · ${esc(uName(h.u))}</span></div>`).join('')}</div></div></div>`}
+function excAct(e,act,fd){const note=(fd.get('note')||'').trim();const u=S.user;const H=a=>e.hist.push({t:nowTs(),u,a});const b=e.st;
+ if(act==='assign'){if(!can('exc.assign'))return 'Not permitted';e.user=fd.get('u');if(e.st==='Open')e.st='Assigned';H('Assigned to '+uName(e.user)+(note?' – '+note:''))}
+ else if(act==='start'){if(!can('exc.work'))return 'Not permitted';if(!e.user)e.user=u;e.st='In Progress';H('Work started')}
+ else if(act==='comment'){if(!note)return 'Write a comment first';H('Comment: '+note)}
+ else if(act==='waive'){if(!note)return 'A reason is required to waive';e.st='Waived';e.res='Waived: '+note;e.resAt=nowTs();H('Waived – '+note)}
+ else if(act==='close'){e.st='Closed';H('Closed')}
+ else if(act==='resolve'){const how=fd.get('how');const f=e.fk?S.fm[e.fk]:null;
+  if(how==='noaction'&&f&&f.st==='Pending'&&e.block)return 'This exception holds the data: accept, estimate or reject it to release the measurement';
+  if(how==='accept'){const r=measAccept(f,note);if(r)return r}
+  else if(how==='estimate'){const n=measEstimate(f,fd.get('m'));if(!n&&f.st==='Pending'){const r=measAccept(f,note||'Nothing to estimate');if(r)return r}}
+  else if(how==='reject'){if(!note)return 'A reason is required to reject data';measReject(f,note)}
+  else if(how==='reprocess'){const im=S.imd.find(x=>x.id===e.imd);const r=reprocessImd(im);if(r==='Error'){H('Reprocess attempted – still failing');log('Reprocess','Exception',e.id,'Still failing');return 'Reprocessed, but the record still fails: '+im.err}}
+  else if(how==='rejectimd'){const im=S.imd.find(x=>x.id===e.imd);if(!note)return 'A reason is required';im.st='Rejected';im.hist.push({t:nowTs(),u,a:'Rejected – '+note})}
+  if(ACTIVE.includes(e.st)){e.st='Resolved';e.res=(how==='noaction'?'Confirmed, no data change':how)+(note?': '+note:'');e.resAt=nowTs();H('Resolved – '+e.res)}}
+ log(act==='resolve'?'Resolve exception':act==='assign'?'Assign exception':act[0].toUpperCase()+act.slice(1),'Exception',e.id,note||(e.user?uName(e.user):''),b,e.st);return ''}
+
+/* ================= VEE rules ================= */
+V['vee-rules']=()=>`${ph('VEE rules',`Validation, estimation and editing rules run in sequence on every incoming channel-day. Rule set version <b>v${S.ruleVer}</b>. Changes are versioned and audited.`,['FR-VEE-001','FR-VEE-003','FR-VEE-007','NFR-MAINT-001'])}
+ <div class="note" style="margin-bottom:14px">Before VEE, ingestion checks each message: payload format and mandatory fields (reject), message ID idempotency (duplicate), and identical content for an existing meter-day (duplicate content). Rule thresholds here are illustrative until the business approves them (OD-06).</div>`+
+ table(['#Seq','Rule','Applies to','Severity','On','Parameters',''],[...S.rules].sort((a,b)=>a.seq-b.seq).map(r=>`<tr><td class="n">${r.seq}</td><td><b class="mono">${esc(r.code)}</b> ${esc(r.name)}<br><span class="sm mut">${esc(r.desc)}</span></td><td class="sm nw">${r.svc==='A'?'Both services':r.svc==='E'?'Electricity':'Water'}<br>${r.kind==='A'?'All channels':r.kind==='I'?'Interval':'Register'}</td><td>${sevC(r.sev)}${r.stop?'<br><span class="sm mut">stops chain</span>':''}</td><td><input type="checkbox" data-c="ruleOn" data-id="${r.code}"${r.on?' checked':''}${r.lock||!can('vee.config')?' disabled':''} aria-label="Enable ${r.code}"></td><td class="sm">${Object.entries(r.p).map(([k,v])=>`${esc(PL[k]||k)}: <b>${esc(k==='method'?METHODS[v]:v)}</b>`).join('<br>')||'—'}</td><td><button class="btn sm" data-a="ruleEdit" data-id="${r.code}"${dis('vee.config')}>Edit</button></td></tr>`))+
+ `<div class="grid g2" style="margin-top:18px"><div class="card"><h3>Test the rule set</h3><p class="sm mut" style="margin-top:0">Runs the current rules on a generated sample without saving anything.</p><form data-f="veeTest" class="fgrid"><label class="fld">Meter<input name="dev" list="dl-devi" value="EM100003"></label><label class="fld">Scenario${fsel('def',[['','Clean day'],['miss','Missing intervals'],['spike','Spike'],['neg','Negative value'],['zero','Zero day'],['uom','Wrong unit'],['regdec','Register decrease']],'spike')}</label><div class="full"><button class="btn pri">Run test</button></div></form>${dl('devi')}<div style="margin-top:12px">${PS.vee.test||''}</div></div>
+ <div class="card"><h3>Rule change history</h3>${table(['Version','Time','User','Rule','Change'],S.ruleHist.slice(0,30).map(h=>`<tr><td>v${h.v}</td><td class="mono sm nw">${esc(h.t)}</td><td class="sm">${esc(uName(h.u))}</td><td class="mono">${esc(h.code)}</td><td class="sm">${esc(h.ch)}${h.r?'<br><span class="mut">Reason: '+esc(h.r)+'</span>':''}</td></tr>`),'No changes since the initial rule set v1')}</div></div>`;
+function ruleForm(code){const r=S.rules.find(x=>x.code===code);
+ return `<form data-f="rule" data-id="${esc(code)}"><p class="mut" style="margin-top:0">${esc(r.desc)}</p><div class="fgrid"><label class="fld">Sequence<input type="number" name="seq" value="${r.seq}" min="1" step="1"></label><label class="fld">Severity${r.lock?'<input value="Error (fixed)" readonly>':fsel('sev',[['Error','Error – holds data'],['Warning','Warning – data passes']],r.sev)}</label>
+ <label class="fld">Applies to service${fsel('svc',[['A','Both'],['E','Electricity'],['W','Water']],r.svc)}</label><label class="row sm" style="align-self:end"><input type="checkbox" name="on"${r.on?' checked':''}${r.lock?' disabled':''}> Enabled</label>
+ ${Object.entries(r.p).map(([k,v])=>k==='method'?`<label class="fld">${PL[k]}${fsel('p_'+k,Object.entries(METHODS),v)}</label>`:k==='warnOnEst'?`<label class="row sm" style="align-self:end"><input type="checkbox" name="p_${k}"${v?' checked':''}> ${PL[k]}</label>`:`<label class="fld">${esc(PL[k]||k)}<input type="number" step="any" name="p_${k}" value="${esc(v)}"></label>`).join('')}
+ <label class="fld full">Reason for change *<input name="reason" required placeholder="e.g. Approved by Metering Operations, change ticket CHG-1042"></label></div>
+ <div class="row" style="margin-top:12px"><button class="btn pri">Save as v${S.ruleVer+1}</button><span id="ferr" class="bad-t sm"></span></div></form>`}
+function veeTestRun(devId,def){const d=DM.get(devId);if(!d)return '<p class="bad-t">Unknown meter</p>';const d1=addD(S.bd,-1);if(!instAt(d.id,d1))return '<p class="bad-t">Meter not installed on D-1</p>';
+ const m=genMsg(d,d1,def||null);const out=m.channels.filter(c=>c.code!=='KVARH15').map(c=>{const imd={id:'TEST',dev:d.id,code:c.code,date:d1,uom:c.uom,kind:c.values?'I':'S',vals:c.values,read:c.reading};const x=runVEE(imd);
+  const res=x.stop?'Error (stopped)':x.exc.some(e=>e.sev==='Error')?'Held':'Final';const qc=x.q?(()=>{const o={V:0,E:0,D:0,R:0,P:0};x.q.forEach(q=>o[q]++);return o})():null;
+  return `<div style="margin-bottom:10px"><b class="mono">${esc(c.code)}</b> → ${st(res==='Error (stopped)'?'Error':res)} ${qc?qsum(qc):''}<div class="sm mut">${x.trace.map(([k,v])=>`${k}: ${v}`).join(' · ')}</div>${x.exc.map(e=>`<div class="sm">${sevC(e.sev)} ${esc(e.msg)}</div>`).join('')}${x.notes.map(n=>`<div class="sm mut">${esc(n)}</div>`).join('')}</div>`}).join('');
+ return `<div class="note">Test on ${esc(d.id)}, ${dLabel(d1)}, rule set v${S.ruleVer}. Nothing saved.</div><div style="margin-top:10px">${out}</div>`}
+
+/* ================= usage & billing ================= */
+V.usage=()=>{const p=PS.ut;let a=S.ut;if(p.st)a=a.filter(u=>u.st===p.st);if(p.q){const q=p.q.toLowerCase();a=a.filter(u=>(u.id+' '+u.sp+' '+u.acct).toLowerCase().includes(q))}const {rows,bar}=pager('ut',a);
+ const pm=pd(S.bd);pm.setDate(1);pm.setMonth(pm.getMonth()-1);const pe=pd(S.bd);pe.setDate(0);
+ return ph('Usage and billing determinants'+TBD,`Calculates usage per service point and period from final measurements, following meter installation dates, then sends determinants to billing (IF-04). The SRS leaves usage calculation and downstream consumers TBD; this is a proposal to review.`,['FR-OUT-001','FR-OUT-002','FR-OUT-003','BR downstream eligibility'])+
+ `<div class="grid g2" style="margin-bottom:16px"><div class="card"><h3>Calculate usage</h3><form data-f="utCalc"><div class="fgrid"><label class="fld">Service point<input name="sp" list="dl-sp" placeholder="Leave empty for a batch run" value="${esc(PS.utSp||'')}"></label><label class="fld">Batch scope${fsel('scope',[['one','Only the service point above'],['E','All electricity service points'],['W','All water service points'],['all','All service points']],'one')}</label>
+ <label class="fld">Period start<input type="date" name="from" value="${ymd(pm)}"></label><label class="fld">Period end<input type="date" name="to" value="${ymd(pe)}"></label></div>${dl('sp')}<div class="row" style="margin-top:10px"><button class="btn pri"${dis('usage.run')}>Calculate</button><span class="sm mut">Data must be final for every day; held, rejected or missing days make the transaction not eligible.</span></div><span id="ferr" class="bad-t sm"></span></form></div>
+ <div class="card"><h3>Calculation settings</h3><div class="fgrid"><label class="fld">Peak period starts (hour)<input type="number" min="0" max="23" value="${S.set.peak[0]}" data-c="peak0"${can('usage.run')?'':' disabled'}></label><label class="fld">Peak period ends (hour)<input type="number" min="1" max="24" value="${S.set.peak[1]}" data-c="peak1"${can('usage.run')?'':' disabled'}></label>
+ <label class="row sm full"><input type="checkbox" data-c="allowEst"${S.set.allowEst?' checked':''}${can('usage.run')?'':' disabled'}> Allow estimated intervals in billing determinants</label><label class="fld">Simulated billing failure rate (%)<input type="number" min="0" max="100" value="${S.set.billFail}" data-c="billFail"${can('admin')?'':' disabled'}></label></div>
+ <p class="sm mut">Electricity determinants: total, peak and off-peak kWh, maximum 15-minute demand (kW), reactive kVArh and average power factor. Water: total m³. Values are examples until OD-07 is decided.</p></div></div>
+ <div class="filters"><input type="search" id="f-ut-q" data-ps="ut.q" value="${esc(p.q)}" placeholder="Transaction, SP or account">${sel('ut.st',[['','All statuses'],['Calculated','Calculated'],['Not eligible','Not eligible'],['Delivered','Delivered'],['Failed','Failed'],['Duplicate blocked','Duplicate blocked']],p.st,'Status')}<button class="btn" data-a="utSendAll"${dis('out.send')}>Send all calculated</button><button class="btn" data-a="utRetryAll"${dis('out.send')}>Retry all failed</button></div>`+
+ table(['Transaction','Service point','Service','Period','#Usage','Quality','Status','Calculated'],rows.map(u=>`<tr class="click" data-a="ut" data-id="${esc(u.id)}"><td class="mono nw">${esc(u.id)}</td><td class="nw">${esc(u.sp)}</td><td>${svcT(u.svc)}</td><td class="nw sm">${esc(u.from)} → ${esc(u.to)}</td><td class="n">${u.svc==='E'?fmt(u.det.kWh,1)+' kWh':fmt(u.det.m3,2)+' m³'}</td><td class="sm nw">${u.est?qb('E')+' '+u.est+' ':''}${u.edt?qb('D')+' '+u.edt:''}${!u.est&&!u.edt?qb('V'):''}</td><td>${st(u.st)}${u.nIss?` <span class="sm mut">${u.nIss} issue(s)</span>`:''}</td><td class="mono sm nw">${esc(u.ts.slice(5,16))}</td></tr>`),'No usage transactions')+bar};
+function utDetail(id){const u=S.ut.find(x=>x.id===id);if(!u)return '<p>Not found</p>';const days=[];for(let d=u.from;d<=u.to;d=addD(d,1))days.push(d);const pl=JSON.stringify(utPayload(u),null,2);
+ const D=u.svc==='E'?[['Total active energy',fmt(u.det.kWh,3),'kWh'],[`Peak ${pad(u.peak[0])}:00–${pad(u.peak[1])}:00`,fmt(u.det.peak,3),'kWh'],['Off-peak',fmt(u.det.off,3),'kWh'],['Maximum demand (15 min)',fmt(u.det.kW,3),'kW'],['Reactive energy',fmt(u.det.kvarh,3),'kVArh'],['Average power factor',fmt(u.det.pf,3),'']]:[['Total volume',fmt(u.det.m3,3),'m³']];
+ return `<div class="facts"><div>Status<b>${st(u.st)}</b></div><div>Service point<b>${lk('sp',u.sp)}</b></div><div>Account<b class="mono">${esc(u.acct)}</b></div><div>Period<b>${esc(u.from)} → ${esc(u.to)}</b></div><div>Meters used<b>${u.meters.map(m=>lk('dev',m)).join(', ')||'—'}</b></div><div>Idempotency key<b class="mono">${esc(u.base)}</b></div><div>Calculated<b>${esc(u.ts)} · ${esc(uName(u.user))}</b></div><div>Billing ack<b class="mono">${esc(u.ack||'—')}</b></div></div>
+ ${u.meters.length>1?'<p class="note">The period spans a meter exchange; each day uses the meter installed that day (effective dating).</p>':''}
+ <div class="row" style="margin-bottom:12px"><button class="btn pri" data-a="utSend" data-id="${esc(u.id)}"${dis('out.send')}${['Calculated','Failed'].includes(u.st)?'':' disabled'}>${u.st==='Failed'?'Retry delivery':'Send to billing'}</button><button class="btn" data-a="utRecalc" data-id="${esc(u.id)}"${dis('usage.run')}>Recalculate</button></div>
+ <div class="grid g2"><div>${table(['Determinant','#Quantity','Unit'],D.map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td><td>${r[2]}</td></tr>`))}<p class="sm mut">${u.est} estimated and ${u.edt} edited intervals in the period.</p></div>
+ <div>${chart({labels:days.map(dShort),series:[{n:'Daily '+(u.svc==='E'?'kWh':'m³'),c:u.svc==='E'?'var(--el)':'var(--wa)',vals:u.daily}],type:'bar',h:180})}</div></div>
+ ${u.nIss?`<h3 style="font-size:17px;margin:14px 0 6px">Eligibility issues (${u.nIss})</h3><ul class="sm">${u.issues.slice(0,20).map(i=>`<li>${esc(i)}</li>`).join('')}</ul>`:''}
+ <div class="grid g2" style="margin-top:14px"><div><h3 style="font-size:17px;margin-bottom:6px">Payload to billing ${TBD}</h3><pre class="mono note" id="utpl" style="max-height:300px;overflow:auto;white-space:pre">${esc(pl)}</pre><button class="btn sm" data-a="copy" data-t="utpl">Copy payload</button></div>
+ <div><h3 style="font-size:17px;margin-bottom:6px">Delivery log</h3><div class="tl">${u.dels.map(d=>`<div><b>${esc(d.o)}</b> – ${esc(d.m)}<br><span class="mut">${esc(d.t)}</span></div>`).join('')||'<div>Not sent yet.</div>'}</div></div></div>`}
+
+/* ================= interfaces ================= */
+V.interfaces=()=>{const p=PS.ifm;const td=ymd(new Date());let a=S.ifm;if(p.if)a=a.filter(m=>m.if===p.if);if(p.out)a=a.filter(m=>m.outcome===p.out);const {rows,bar}=pager('ifm',a);
+ return ph('Interfaces',`The draft interface inventory from SRS section 6. Protocols, formats and schedules are TBD; the simulator uses JSON messages to show controls: correlation IDs, outcomes, duplicates and retries.`,['6 IF-01…IF-05','6.1 Interface controls','FR-MEAS-006','FR-OUT-003'])+
+ `<div class="grid g3" style="margin-bottom:18px">${IFS.map(f=>{const ms=S.ifm.filter(m=>m.if===f.id);const t=ms.filter(m=>m.ts.slice(0,10)===td);const c=o=>t.filter(m=>m.outcome===o).length;const bad=c('Rejected')+c('Failed');
+  return `<div class="card"><h3><span class="mono">${f.id}</span> ${esc(f.n)} ${TBD}</h3><div class="facts" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div>Direction<b>${esc(f.src)} → ${esc(f.tgt)}</b></div><div>Data<b>${esc(f.data)}</b></div><div>Today<b>${t.length} msgs · ${c('Accepted')+c('Delivered')} ok · <span class="${bad?'bad-t':''}">${bad} failed</span> · ${c('Duplicate')} dup</b></div><div>Last message<b>${ms[0]?esc(ms[0].ts.slice(5,16)):'—'}</b></div><div>Protocol / format<b>TBD (OD-03)</b></div><div>Owner<b>TBD</b></div></div>
+  ${f.id==='IF-03'?`<button class="btn sm" data-a="syncRun"${dis('md.edit')}>Run master data sync</button>`:f.id==='IF-04'?`<button class="btn sm" data-a="utRetryAll"${dis('out.send')}>Retry failed deliveries</button>`:f.id==='IF-05'?'<span class="sm mut">Sign-ins are logged when you switch user.</span>':`<button class="btn sm" data-a="go" data-r="ingestion">Open ingestion</button>`}</div>`}).join('')}</div>
+ <div class="filters">${sel('ifm.if',[['','All interfaces'],...IFS.map(f=>[f.id,f.id+' '+f.n])],p.if,'Interface')}${sel('ifm.out',[['','All outcomes'],['Accepted','Accepted'],['Rejected','Rejected'],['Duplicate','Duplicate'],['Delivered','Delivered'],['Failed','Failed']],p.out,'Outcome')}</div>`+
+ table(['Time','Interface','Message','Correlation','Meter / SP','Outcome','Detail'],rows.map(m=>`<tr class="click" data-a="ifm" data-id="${esc(m.id)}"><td class="mono sm nw">${esc(m.ts.slice(5))}</td><td class="mono">${esc(m.if)}</td><td class="mono sm">${esc(m.msg)}</td><td class="mono sm">${esc(m.corr)}</td><td class="nw">${esc(m.meter||'—')}</td><td>${st(m.outcome)}</td><td class="sm">${esc(m.err||m.res||'')}</td></tr>`))+bar};
+function ifmDetail(id){const m=S.ifm.find(x=>x.id===id);if(!m)return '<p>Not found</p>';const u=m.if==='IF-04'?S.ut.find(x=>x.id===m.msg):null;
+ return `<div class="facts"><div>Interface<b>${esc(m.if)}</b></div><div>Outcome<b>${st(m.outcome)}</b></div><div>Message ID<b class="mono">${esc(m.msg)}</b></div><div>Correlation ID<b class="mono">${esc(m.corr)}</b></div><div>Time<b>${esc(m.ts)}</b></div><div>Source<b>${esc(SRCL[m.src]||m.src)}</b></div><div>Meter / SP<b>${esc(m.meter||'—')}</b></div><div>Measurement date<b>${esc(m.date||'—')}</b></div></div>
+ ${m.err?`<p class="note bad-t">${esc(m.err)}</p>`:''}${m.res?`<p>VEE result: ${st(m.res)}</p>`:''}
+ ${(m.imds||[]).length?`<h3 style="font-size:17px;margin:10px 0 6px">IMD records</h3>${table(['IMD','Channel','Status','Detail'],m.imds.map(i=>{const x=S.imd.find(y=>y.id===i);return x?`<tr class="click" data-a="imd" data-id="${esc(i)}"><td class="mono">${esc(i)}</td><td class="mono">${esc(x.code)}</td><td>${st(x.st)}</td><td class="sm">${esc(x.err)}</td></tr>`:''}))}`:''}
+ ${m.raw?`<h3 style="font-size:17px;margin:12px 0 6px">Rejected payload</h3><pre class="mono note" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto">${esc(m.raw)}</pre><button class="btn" data-a="fixResend" data-id="${esc(m.id)}"${dis('ing.reprocess')}>Correct and resend</button>`:''}
+ ${u?`<p>Usage transaction ${lk('ut',u.id)} · ${st(u.st)}</p>`:''}`}
+
+/* ================= reports ================= */
+V.reports=()=>{const p=PS.rpt;const R={complete:'Data completeness',excsum:'VEE exception summary',ested:'Estimated and edited data',inventory:'Meter inventory',consumption:'Consumption by district',ifact:'Interface activity'};
+ const out=report(p.r);PS.rpt.last=out;
+ return ph('Reports'+TBD,`Candidate reports for review. The SRS leaves the report inventory, fields, filters and formats TBD (FR-OPS-004, OD-10). Each table exports as CSV.`,['FR-OPS-004','9.1 Data reconciliation'])+
+ `<div class="filters">${sel('rpt.r',Object.entries(R),p.r,'Report')}${['complete'].includes(p.r)?`<input type="date" data-ps="rpt.date" value="${esc(p.date||addD(S.bd,-1))}" aria-label="Date">`:''}${['ested','consumption'].includes(p.r)?sel('rpt.days',[[7,'Last 7 days'],[14,'Last 14 days'],[30,'Last 30 days']],p.days,'Period'):''}<button class="btn" data-a="exportCsv">Export CSV</button></div>
+ <div class="card"><h3>${esc(R[p.r])}</h3><p class="sm mut" style="margin-top:0">${esc(out.sub)}</p>${table(out.head.map((h,i)=>out.num&&out.num.includes(i)?'#'+h:h),out.rows.slice(0,200).map(r=>`<tr>${r.map((c,i)=>`<td${out.num&&out.num.includes(i)?' class="n"':''}>${esc(c)}</td>`).join('')}</tr>`),'No rows')}${out.rows.length>200?`<p class="sm mut">Showing 200 of ${out.rows.length} rows; the export holds all.</p>`:''}</div>`};
+function report(r){const p=PS.rpt;
+ if(r==='complete'){const d=p.date||addD(S.bd,-1);const g={};const miss=[];for(const v of S.dev){const e=instAt(v.id,d);if(!e)continue;const sp=SPM.get(e.sp);const k=sp.district+'|'+v.svc;g[k]=g[k]||[sp.district,v.svc==='E'?'Electricity':'Water',0,0,0,0,0];g[k][2]++;const f=getFinal(v.id,PRIM[v.svc],d);if(!f){g[k][6]++;miss.push(v.id)}else{g[k][3]++;if(f.st==='Final')g[k][4]++;else g[k][5]++}}
+  const rows=Object.values(g).sort((a,b)=>(a[0]+a[1])<(b[0]+b[1])?-1:1).map(x=>[...x,pct(x[4],x[2])+'%']);return{head:['District','Service','Expected','Received','Final','Held/rejected','Missing','Final %'],num:[2,3,4,5,6,7],rows,sub:`Meter-days for ${dLabel(d)}. Missing meters: ${miss.slice(0,30).join(', ')}${miss.length>30?' …':''}${miss.length?'':'none'}.`}}
+ if(r==='excsum'){const rows=S.rules.map(x=>{const l=S.exc.filter(e=>e.rule===x.code);const c=s=>l.filter(e=>e.st===s).length;const a=l.filter(e=>ACTIVE.includes(e.st));const ag=a.map(e=>(Date.now()-new Date(e.created.replace(' ','T')))/864e5);return[x.code,x.name,l.length,c('Open'),c('Assigned'),c('In Progress'),c('Resolved'),c('Waived'),c('Closed'),ag.filter(v=>v>1).length]});return{head:['Rule','Name','Total','Open','Assigned','In progress','Resolved','Waived','Closed','Active > 1 day'],num:[2,3,4,5,6,7,8,9],rows,sub:'All exceptions by rule and status, with ageing of active items.'}}
+ if(r==='ested'){const from=addD(S.bd,-p.days);const rows=Object.values(S.fm).filter(f=>f.date>=from&&f.kind==='I').map(f=>{const c=qCount(f);return c.E||c.D?[f.dev,f.code,f.date,c.E,c.D,f.est?METHODS[f.est]||f.est:'',f.st,'v'+(f.ver||1)]:null}).filter(Boolean).sort((a,b)=>a[2]<b[2]?1:-1);return{head:['Meter','Channel','Date','Estimated','Edited','Method','Status','Version'],num:[3,4],rows,sub:`Channel-days since ${dLabel(from)} that hold estimated or edited intervals.`}}
+ if(r==='inventory'){const g={};S.dev.forEach(d=>{const k=d.cfg+'|'+d.mfr+'|'+d.model;g[k]=g[k]||[d.svc==='E'?'Electricity':'Water',d.cfg,d.mfr+' '+d.model,0,0,0,0];const i={Active:3,'In Stock':4,Removed:5,Faulty:6}[d.st];g[k][i]++});return{head:['Service','Configuration','Model','Active','In stock','Removed','Faulty'],num:[3,4,5,6],rows:Object.values(g),sub:`${S.dev.length} meters by configuration and status.`}}
+ if(r==='consumption'){const from=addD(S.bd,-p.days),to=addD(S.bd,-1);const g={};for(const v of S.dev){for(let d=from;d<=to;d=addD(d,1)){const e=instAt(v.id,d);if(!e)continue;const sp=SPM.get(e.sp);const k=sp.district+'|'+v.svc;g[k]=g[k]||[sp.district,v.svc==='E'?'Electricity':'Water',0,new Set(),0];const t=dailyTot(v,PRIM[v.svc],d);if(t!=null)g[k][2]+=t;else g[k][4]++;g[k][3].add(e.sp)}}
+  return{head:['District','Service','Total','Unit','Service points','Avg per SP per day','Missing meter-days'],num:[2,4,5,6],rows:Object.values(g).sort((a,b)=>(a[0]+a[1])<(b[0]+b[1])?-1:1).map(x=>[x[0],x[1],fmt(x[2],1),x[1]==='Electricity'?'kWh':'m³',x[3].size,fmt(x[2]/x[3].size/p.days,2),x[4]]),sub:`${dLabel(from)} to ${dLabel(to)}, main interval channel.`}}
+ const rows=IFS.map(f=>{const l=S.ifm.filter(m=>m.if===f.id);const c=o=>l.filter(m=>m.outcome===o).length;return[f.id,f.n,l.length,c('Accepted'),c('Rejected'),c('Duplicate'),c('Delivered'),c('Failed')]});return{head:['Interface','Name','Messages','Accepted','Rejected','Duplicate','Delivered','Failed'],num:[2,3,4,5,6,7],rows,sub:'All logged interface messages by outcome.'}}
+const toCSV=(h,rows)=>[h,...rows].map(r=>r.map(c=>{const s=String(c??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\n');
+function exportBox(name,text){openM('Export · '+name,()=>`<p class="sm mut" style="margin-top:0">Copy the text below, or download it. The viewer may ask you to confirm a download; copying always works.</p><label class="fld"><textarea id="exptext" rows="14" readonly>${esc(text)}</textarea></label><div class="row" style="margin-top:10px"><button class="btn pri" data-a="copy" data-t="exptext">Copy</button><button class="btn" data-a="dl" data-t="exptext" data-n="${esc(name)}">Download</button></div>`)}
+
+/* ================= search ================= */
+V.search=()=>{const q=(PS.search.q||'').trim().toLowerCase();const H=[];
+ if(q){const dv=S.dev.filter(d=>(d.id+' '+d.serial).toLowerCase().includes(q)).slice(0,15);const sp=S.sp.filter(s=>(s.id+' '+s.acct+' '+s.district+' '+(can('pii')?s.cust+' '+s.addr:'')).toLowerCase().includes(q)).slice(0,15);
+  const ex=S.exc.filter(e=>(e.id+' '+e.dev).toLowerCase().includes(q)).slice(0,10);const im=S.imd.filter(m=>(m.id+' '+m.msg+' '+m.corr).toLowerCase().includes(q)).slice(0,10);const ut=S.ut.filter(u=>(u.id+' '+u.sp+' '+u.acct).toLowerCase().includes(q)).slice(0,10);
+  if(dv.length)H.push(`<div class="card"><h3>Meters</h3>${table(['Meter','Service','Status','Installed at'],dv.map(d=>`<tr class="click" data-a="dev" data-id="${esc(d.id)}"><td><b>${esc(d.id)}</b></td><td>${svcT(d.svc)}</td><td>${st(d.st)}</td><td>${esc((curInst(d.id)||{}).sp||'—')}</td></tr>`))}</div>`);
+  if(sp.length)H.push(`<div class="card"><h3>Service points</h3>${table(['Service point','Customer','Account','District'],sp.map(s=>`<tr class="click" data-a="sp" data-id="${esc(s.id)}"><td><b>${esc(s.id)}</b></td><td>${esc(mask(s.cust))}</td><td class="mono">${esc(s.acct)}</td><td>${esc(s.district)}</td></tr>`))}</div>`);
+  if(ex.length)H.push(`<div class="card"><h3>Exceptions</h3>${excTable(ex)}</div>`);
+  if(im.length)H.push(`<div class="card"><h3>Initial measurement data</h3>${table(['IMD','Meter','Channel','Status'],im.map(m=>`<tr class="click" data-a="imd" data-id="${esc(m.id)}"><td class="mono">${esc(m.id)}</td><td>${esc(m.dev)}</td><td class="mono">${esc(m.code)}</td><td>${st(m.st)}</td></tr>`))}</div>`);
+  if(ut.length)H.push(`<div class="card"><h3>Usage transactions</h3>${table(['ID','SP','Status'],ut.map(u=>`<tr class="click" data-a="ut" data-id="${esc(u.id)}"><td class="mono">${esc(u.id)}</td><td>${esc(u.sp)}</td><td>${st(u.st)}</td></tr>`))}</div>`)}
+ return ph('360° search',`Find meters, service points, customers, exceptions, IMD records, message or correlation IDs and usage transactions, then open the full 360° view.${can('pii')?'':' Customer names are not searchable for your role.'}`,['FR-OPS-001','FR-OPS-005'])+
+ `<form data-f="gsearch" class="filters"><input type="search" name="q" id="sq" value="${esc(PS.search.q)}" placeholder="Try EM100006, SP-E-30006, Maadi, EX-000001, CORR-…" style="flex:1"><button class="btn pri">Search</button></form>`+
+ (q?(H.length?`<div class="grid">${H.join('')}</div>`:`<p class="empty">Nothing found for "${esc(PS.search.q)}".</p>`):`<div class="note">Examples: <button class="link" data-a="sq" data-q="SP-E-30006">SP-E-30006</button> (meter exchange inside the history window) · <button class="link" data-a="sq" data-q="WM200008">WM200008</button> (register rollover) · <button class="link" data-a="sq" data-q="Maadi">Maadi</button> · <button class="link" data-a="sq" data-q="EX-0000">EX-0000</button></div>`)};
+
+/* ================= users, audit, traceability, settings ================= */
+V.users=()=>{const adm=can('admin');
+ return ph('Users and roles',`The six user classes from SRS 2.3. Switching user at the top right changes what you can see and do, and every change is audited under that user.`,['2.3 User classes','FR-OPS-005','NFR-SEC-001'])+
+ table(['User','Role','Active','',''],S.users.map(u=>`<tr><td><b>${esc(u.name)}</b><br><span class="mono sm mut">${esc(u.id)}</span></td><td>${adm?`<select data-c="userRole" data-id="${esc(u.id)}" aria-label="Role">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}"${k===u.role?' selected':''}>${r.n}</option>`).join('')}</select>`:esc(ROLES[u.role].n)}</td><td><input type="checkbox" data-c="userOn" data-id="${esc(u.id)}"${u.on?' checked':''}${adm&&u.id!==S.user?'':' disabled'} aria-label="Active"></td><td>${u.id===S.user?chip('Signed in','ok'):`<button class="btn sm" data-a="userAs" data-id="${esc(u.id)}"${u.on?'':' disabled'}>Sign in as</button>`}</td><td></td></tr>`))+
+ (adm?`<form data-f="userAdd" class="row" style="margin:12px 0 22px"><input name="name" placeholder="Full name" required style="height:38px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card)"><select name="role" style="height:38px;border:1px solid var(--line);border-radius:6px;background:var(--card)">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}">${r.n}</option>`).join('')}</select><button class="btn">Add user</button></form>`:'<p class="sm mut">Only the MDMS Administrator can change users and roles.</p>')+
+ `<h3 style="font-size:20px;margin:10px 0 8px">Permission matrix</h3><div class="scroll"><table class="mx"><thead><tr><th>Permission</th>${Object.entries(ROLES).map(([k,r])=>`<th title="${esc(r.n)}">${k}</th>`).join('')}</tr></thead><tbody>${Object.entries(PERMS).map(([p,t])=>`<tr><td>${esc(t)}</td>${Object.values(ROLES).map(r=>`<td>${r.p.includes(p)?'<b class="ok-t">✓</b>':'<span class="mut">·</span>'}</td>`).join('')}</tr>`).join('')}<tr><td>View all modules (read-only where not permitted)</td>${Object.keys(ROLES).map(k=>`<td>${k==='BIL'?'<span class="sm mut">no ingestion, VEE</span>':k==='ADM'||k==='AUD'?'<b class="ok-t">✓</b>':'<span class="sm mut">no audit</span>'}</td>`).join('')}</tr></tbody></table></div>
+ <p class="sm mut">${Object.entries(ROLES).map(([k,r])=>`${k} = ${r.n}`).join(' · ')}. Authentication is through the approved identity provider (IF-05, TBD); sign-in here is simulated.</p>`};
+V.audit=()=>{const p=PS.audit;let a=S.audit;if(p.u)a=a.filter(x=>x.u===p.u);if(p.ent)a=a.filter(x=>x.ent===p.ent);if(p.q){const q=p.q.toLowerCase();a=a.filter(x=>(x.act+' '+x.id+' '+x.note).toLowerCase().includes(q))}const {rows,bar}=pager('audit',a);
+ const ents=[...new Set(S.audit.map(x=>x.ent))].sort();
+ return ph('Audit log',`Every data-changing and security-relevant action with user, role, time, action, affected record and before/after values.`,['NFR-SEC-003','FR-VEE-004','NFR-MAINT-001'],`<button class="btn" data-a="auditCsv">Export CSV</button>`)+
+ `<div class="filters"><input type="search" id="f-aud-q" data-ps="audit.q" value="${esc(p.q)}" placeholder="Action, record or note">${sel('audit.u',[['','All users'],['system','System'],...S.users.map(u=>[u.id,u.name])],p.u,'User')}${sel('audit.ent',[['','All records'],...ents.map(e=>[e,e])],p.ent,'Record type')}</div>`+
+ table(['Time','User','Role','Action','Record','Note','Before → after'],rows.map(x=>`<tr><td class="mono sm nw">${esc(x.t)}</td><td class="sm nw">${esc(uName(x.u))}</td><td class="mono sm">${esc(x.role)}</td><td>${esc(x.act)}</td><td class="sm"><span class="mut">${esc(x.ent)}</span> <span class="mono">${esc(x.id)}</span></td><td class="sm">${esc(x.note)}</td><td class="sm">${x.b!=null||x.a!=null?esc(typeof x.b==='object'?JSON.stringify(x.b):x.b)+' → '+esc(typeof x.a==='object'?JSON.stringify(x.a):x.a):''}</td></tr>`))+bar};
+const REQS=[['FR-MDM-001','Unique meter record; duplicate ID rejected','Must','devices'],['FR-MDM-002','Configurations and measuring components','Must','configurations'],['FR-MDM-003','Service points with service type','Must','service-points'],['FR-MDM-004','Install / removal / exchange events with dates','Must','installations'],['FR-MDM-005','Historical meter–service point relationships','Should','installations'],['FR-MDM-006','Mandatory fields and referential integrity','Must','devices'],
+ ['FR-MEAS-001','Accept data from approved source interfaces','Must','ingestion'],['FR-MEAS-002','Store as IMD before processing','Must','ingestion'],['FR-MEAS-003','Scalar and interval reading types','Must','measurements'],['FR-MEAS-004','Timestamp, value, UOM, identity, source kept','Must','measurements'],['FR-MEAS-005','Duplicate / idempotency rule','Must','ingestion'],['FR-MEAS-006','Ingestion outcome and error details','Must','interfaces'],['FR-MEAS-007','Reprocess eligible records, keep history','Should','ingestion'],
+ ['FR-VEE-001','Configurable validation rules','Must','vee-rules'],['FR-VEE-002','Exceptions on rule failure','Must','exceptions'],['FR-VEE-003','Rule-driven estimation, flagged','Must','measurements'],['FR-VEE-004','Authorised editing with original and history','Must','measurements'],['FR-VEE-005','Review, assign, resolve exceptions','Must','exceptions'],['FR-VEE-006','Quality indicators V/E/D/R/P','Must','measurements'],['FR-VEE-007','Rule sequencing and eligibility','Should','vee-rules'],
+ ['FR-OPS-001','Search and review of all records','Must','search'],['FR-OPS-002','Values, units, period, source, quality shown','Must','measurements'],['FR-OPS-003','Operational views of processing and exceptions','Should','dashboard'],['FR-OPS-004','Approved reports and exports','TBD','reports'],['FR-OPS-005','Role-based visibility and restrictions','Must','users'],
+ ['FR-OUT-001','Outputs to approved downstream consumers','TBD','usage'],['FR-OUT-002','Usage and bill determinant calculation','TBD','usage'],['FR-OUT-003','Delivery status and safe retry','Should','usage'],
+ ['NFR-SEC-001','Authentication and role-based authorisation','Must','users'],['NFR-SEC-002','Protection in transit and at rest','Must',''],['NFR-SEC-003','Audit of security and data changes','Must','audit'],['NFR-AV-001','Availability target','TBD',''],['NFR-PERF-001','Performance targets','TBD',''],['NFR-SCAL-001','Sizing for volumes and growth','TBD',''],['NFR-RES-001','Backup, restore, DR, RPO/RTO','TBD','setup'],['NFR-USE-001','Clear statuses and actionable errors','Should','exceptions'],['NFR-MAINT-001','Controlled, audited configuration changes','Must','vee-rules']];
+V.traceability=()=>{const sim=r=>r[3]?(r[2]==='TBD'?['Simulated as proposal','warn']:['Simulated','ok']):['Not simulatable in a browser – design / test evidence','mut'];
+ return ph('Requirements traceability',`Each SRS v0.3 requirement mapped to where this simulator shows it. Infrastructure requirements (encryption, availability, performance) need architecture and test evidence instead.`,[])+
+ table(['Requirement','Statement','Priority','Coverage',''],REQS.map(r=>{const [t,c]=sim(r);return `<tr><td class="mono nw"><b>${r[0]}</b></td><td>${esc(r[1])}</td><td>${r[2]==='TBD'?chip('TBD','warn'):esc(r[2])}</td><td>${chip(t,c)}</td><td>${r[3]?`<button class="btn sm" data-a="go" data-r="${r[3]}">Open</button>`:''}</td></tr>`}))+
+ `<p class="note" style="margin-top:14px">Business rules (SRS 8) are applied in the engine: data is linked to meter and channel before processing; only validated data is final; estimates and edits are flagged; exceptions stay traceable until resolved, waived or closed; installation dates decide the meter for each day; downstream publication follows eligibility rules.</p>`};
+V.setup=()=>{const adm=can('admin');const used=(()=>{try{return Math.round((localStorage.getItem(LS)||'').length/1024)}catch(e){return 0}})();
+ return ph('Settings',`Simulation controls, business date and demo data. Settings that the SRS leaves open (retention, time zone rules, SLAs) are listed as decisions, not assumed.`,['5.2 Data quality and retention','NFR-RES-001'])+
+ `<div class="grid g2"><div class="card"><h3>Business date</h3><p>Current business date <b>${dLabel(S.bd)}</b>. Daily collection is for ${dLabel(addD(S.bd,-1))}. Historical load covers ${dLabel(S.histStart)} to ${dLabel(S.histEnd)}.</p><p class="sm mut">Advancing the day opens a new D-1 collection. Meters that never reported for the old D-1 stay missing and show in the completeness report.</p><button class="btn pri" data-a="advance"${dis('admin')}>Advance business day</button></div>
+ <div class="card"><h3>Demo data</h3><p class="sm">Saved in this browser only (${used} KB). Export to keep a copy or move it to another device.</p><div class="row"><button class="btn" data-a="exportState">Export state (JSON)</button><button class="btn" data-a="importState"${dis('admin')}>Import state</button><button class="btn red" data-a="reset"${dis('admin')}>Reset demo data</button></div></div>
+ <div class="card"><h3>Display</h3><label class="fld">Rows per page<select data-c="pageSize">${[10,25,50,100].map(n=>`<option${n==S.set.pageSize?' selected':''}>${n}</option>`).join('')}</select></label></div>
+ <div class="card"><h3>Decisions still open in the SRS</h3><table><tbody>${[['Time zone and DST','Africa/Cairo assumed for display; interval-ending convention and DST day length (92/100 intervals) not modelled','5.2'],['Retention and purge','No period assumed','5.2'],['Availability, RPO, RTO','TBD','NFR-AV-001, NFR-RES-001'],['Volumes and sizing','Simulator: 350 meters','NFR-SCAL-001, OD-08'],['Source protocol','Simulated JSON','OD-03'],['Selected MDMS product','Not assumed (Oracle reference is functional only)','OD-02']].map(r=>`<tr><td><b>${r[0]}</b></td><td class="sm">${r[1]}</td><td class="mono sm">${r[2]}</td></tr>`).join('')}</tbody></table></div></div>`};
+
+/* ================= actions ================= */
+let CONF=null;
+function confirmBox(title,text,fn,danger){CONF=fn;openM(title,()=>`<p>${text}</p><div class="row"><button class="btn ${danger?'red':'pri'}" data-a="confYes">Confirm</button><button class="btn" data-a="mclose">Cancel</button></div>`,true)}
+let feedT=null,lastLive=0;
+function feedSet(on){S.feed=on;clearInterval(feedT);feedT=null;if(on)feedT=setInterval(()=>{try{feedTick()}catch(e){console.error(e)}liveRefresh()},Math.round(1000/S.set.feedRate));topRender()}
+function pickDef(){const on=Object.keys(DEFECTS).filter(k=>S.set.defTypes[k]);return Math.random()*100<S.set.defect&&on.length?on[Math.floor(Math.random()*on.length)]:null}
+function feedTick(){const d1=addD(S.bd,-1);const pend=pendingDevs(d1);let def=pickDef();
+ if(def==='dup'){if(lastMsg){const m=clone(lastMsg);if(Math.random()<0.5)m.msgId+='-R';ingest(m,'IF');save();return}def=null}
+ if(!pend.length&&!['unk','fmt'].includes(def)){feedSet(false);toast(`All installed meters have reported for ${dLabel(d1)}. Advance the business day in Settings to collect the next day.`);render();return}
+ const pool=pend.length?pend:S.dev.filter(d=>instAt(d.id,d1));ingest(genMsg(pool[Math.floor(Math.random()*pool.length)],d1,def),'IF');save()}
+function liveRefresh(){const now=Date.now();if(now-lastLive<1200)return;lastLive=now;const a=document.activeElement;const typing=a&&main.contains(a)&&['INPUT','SELECT','TEXTAREA'].includes(a.tagName);
+ if(!MS.length&&!typing&&['dashboard','ingestion','exceptions','measurements','interfaces'].includes(route())){const y=window.scrollY;render();window.scrollTo(0,y)}else{navRender();topRender()}}
+function parseUpload(txt){txt=txt.trim();if(!txt)throw new Error('Nothing to process');if(txt[0]==='{'||txt[0]==='['){const o=JSON.parse(txt);return Array.isArray(o)?o:[o]}
+ const lines=txt.split(/\r?\n/).filter(l=>l.trim());const h=lines.shift().split(',').map(s=>s.trim().toLowerCase());const need=['msg_id','meter_id','date','channel','uom'];const miss=need.filter(n=>!h.includes(n));if(miss.length)throw new Error('CSV header missing: '+miss.join(', '));
+ const ix=n=>h.indexOf(n);const msgs={};lines.forEach(l=>{const c=l.split(',');const id=c[ix('msg_id')];const m=msgs[id]=msgs[id]||{msgId:id,meterId:c[ix('meter_id')],date:c[ix('date')],source:'FILE',channels:[]};const vals=ix('values')>=0?(c[ix('values')]||'').trim():'';
+  m.channels.push(vals?{code:c[ix('channel')],uom:c[ix('uom')],values:vals.split(';').map(v=>v.trim()===''?null:(isNaN(+v)?v:+v))}:{code:c[ix('channel')],uom:c[ix('uom')],reading:ix('reading')>=0&&c[ix('reading')]!==''?+c[ix('reading')]:null})});return Object.values(msgs)}
+const resHtml=recs=>`<table><tbody>${recs.map(r=>`<tr><td class="mono sm">${esc(r.msg)}</td><td>${st(r.outcome==='Accepted'?r.res:r.outcome)}</td><td class="sm">${esc(r.err||'')}${(r.imds||[]).map(i=>' '+i).join('')}</td></tr>`).join('')}</tbody></table>`;
+function devSave(f,fd){const id=(fd.get('id')||'').trim().toUpperCase();const old=f.dataset.id?DM.get(f.dataset.id):null;const svc=old?old.svc:fd.get('svc');const cfg=fd.get('cfg');const e=[];
+ if(!id)e.push('Meter ID is required');if(!old&&DM.has(id))e.push(`Meter ID ${id} already exists (FR-MDM-001)`);if(!old&&id&&!new RegExp('^'+(svc==='E'?'EM':'WM')+'\\d{6}$').test(id))e.push(`ID must be ${svc==='E'?'EM':'WM'} followed by 6 digits`);
+ ['mfr','model','serial'].forEach(k=>{if(!(fd.get(k)||'').trim())e.push(k==='mfr'?'Manufacturer is required':k[0].toUpperCase()+k.slice(1)+' is required')});if(S.cfgs[cfg].svc!==svc)e.push('Configuration does not match the service type');
+ const stv=fd.get('st');if(stv==='Active'&&!(old&&curInst(old.id)))e.push('A meter becomes Active through an installation event');if(old&&curInst(old.id)&&stv!=='Active'&&stv!=='Faulty')e.push('Remove the meter from its service point first');if(old&&old.cfg!==cfg&&curInst(old.id))e.push('Configuration of an installed meter cannot change');
+ if(e.length)return e.join('. ');const v={mfr:fd.get('mfr').trim(),model:fd.get('model').trim(),serial:fd.get('serial').trim(),fw:(fd.get('fw')||'').trim(),cfg,st:stv,cls:fd.get('cls')};
+ if(old){const b={};const a={};for(const k in v)if(old[k]!==v[k]){b[k]=old[k];a[k]=v[k]}Object.assign(old,v);log('Update meter','Meter',old.id,Object.keys(a).join(', ')||'no changes',b,a)}
+ else{const R=Math.random;S.dev.push({id,svc,...v,base:r3(svc==='E'?(v.cls==='C'?40+R()*110:6+R()*18):(v.cls==='C'?2+R()*14:0.35+R()*1.1)),reg0:r3(R()*50),re:S.bd,created:S.bd});log('Create meter','Meter',id,`${svc==='E'?'Electricity':'Water'} ${v.mfr} ${v.model}`,null,v)}
+ idx();return ''}
+function spSave(f,fd){const old=f.dataset.id?SPM.get(f.dataset.id):null;const id=(fd.get('id')||'').trim().toUpperCase();const svc=old?old.svc:fd.get('svc');const e=[];
+ if(!old){if(!id)e.push('Service point ID is required');else if(SPM.has(id))e.push(`Service point ${id} already exists`);else if(!new RegExp('^SP-'+svc+'-\\d{5}$').test(id))e.push(`ID must look like SP-${svc}-12345`)}
+ const pii=can('pii');const cust=pii?(fd.get('cust')||'').trim():old?old.cust:'';const addr=pii?(fd.get('addr')||'').trim():old?old.addr:'';if(!cust)e.push('Customer name is required');if(!addr)e.push('Address is required');if(!/^AC\d{7}$/.test(fd.get('acct')||''))e.push('Account must be AC followed by 7 digits');
+ const tar=fd.get('tariff');if(tar[0]!==svc)e.push('Tariff does not match the service type');if(old&&fd.get('st')!=='Active'&&spCur(old.id))e.push('A service point with an installed meter must stay Active');if(e.length)return e.join('. ');
+ const dist=DISTRICTS.find(d=>d[0]===fd.get('district'));const v={cust,addr,acct:fd.get('acct'),district:dist[0],gov:dist[1],cls:fd.get('cls'),tariff:tar,st:fd.get('st')};
+ if(old){const b={},a={};for(const k in v)if(old[k]!==v[k]){b[k]=k==='cust'||k==='addr'?'(personal data)':old[k];a[k]=k==='cust'||k==='addr'?'(changed)':v[k]}Object.assign(old,v);log('Update service point','Service point',old.id,Object.keys(a).join(', '),b,a)}
+ else{S.sp.push({id,svc,...v,created:S.bd});log('Create service point','Service point',id,svc==='E'?'Electricity':'Water')}idx();return ''}
+function instSave(fd){const ty=fd.get('ty'),d=fd.get('d'),devId=(fd.get('dev')||'').trim().toUpperCase();const dev=DM.get(devId);
+ if(!okDate(d))return 'Effective date is required';if(d>S.bd)return 'Effective date cannot be after the business date';if(!dev)return 'Unknown meter '+devId;
+ if(ty==='Install'){const spId=(fd.get('sp')||'').trim().toUpperCase();const sp=SPM.get(spId);if(!sp)return 'Unknown service point';if(dev.st!=='In Stock')return `${devId} is ${dev.st}; only in-stock meters can be installed`;if(sp.svc!==dev.svc)return 'Meter and service point service types differ';
+  if(S.inst.some(e=>e.sp===spId&&(!e.to||e.to>d)))return `${spId} already has a meter on or after ${d}`;if(S.inst.some(e=>e.dev===devId&&(!e.to||e.to>d)))return 'Overlaps an existing installation of this meter';
+  S.inst.push({id:nid('IE',5),dev:devId,sp:spId,from:d,to:null,type:'Install',by:S.user,ts:nowTs(),reason:fd.get('reason')||'New installation'});dev.st='Active';if(dev.re>d||dev.re===S.bd){dev.re=d}RC.delete(devId);sp.st='Active';log('Install meter','Installation',devId,`${devId} → ${spId} from ${d}`);
+  const n=S.imd.filter(m=>m.st==='Error'&&m.dev===devId).length;return n?`__ok:Installed. ${n} IMD record(s) for ${devId} are in error – reprocess them from Ingestion or the exception.`:''}
+ const cur=curInst(devId);if(!cur)return `${devId} is not installed`;if(d<cur.from)return 'Removal date is before the installation date '+cur.from;
+ if(ty==='Remove'){cur.to=d;cur.rmReason=fd.get('reason')||'Removed';dev.st='Removed';const sp=SPM.get(cur.sp);if(sp&&!spCur(sp.id))sp.st='Pending install';log('Remove meter','Installation',devId,`${devId} removed from ${cur.sp} on ${d}`);return ''}
+ const nd=DM.get((fd.get('nd')||'').trim().toUpperCase());if(!nd)return 'Choose the new meter for the exchange';if(nd.st!=='In Stock')return `${nd.id} is not in stock`;if(nd.svc!==dev.svc)return 'New meter must be the same service';
+ cur.to=d;cur.rmReason=fd.get('reason')||'Exchanged';dev.st='Removed';S.inst.push({id:nid('IE',5),dev:nd.id,sp:cur.sp,from:d,to:null,type:'Exchange',by:S.user,ts:nowTs(),reason:'Exchange: replaced '+devId});nd.st='Active';nd.re=d;RC.delete(nd.id);
+ log('Exchange meter','Installation',cur.sp,`${devId} → ${nd.id} on ${d}`);return ''}
+
+const A={
+ menu:()=>$('#nav').classList.toggle('open'),go:t=>go(t.dataset.r),
+ pg:t=>{PS[t.dataset.v].pg=+t.dataset.p;render();window.scrollTo(0,0)},
+ mclose:closeM,mback:backM,confYes:()=>{const f=CONF;CONF=null;closeM();if(f)f()},
+ dev:t=>openM('Meter '+t.dataset.id,()=>dev360(t.dataset.id)),sp:t=>openM('Service point '+t.dataset.id,()=>sp360(t.dataset.id)),
+ exc:(t,e)=>{if(e.target.closest('input'))return;openM('Exception '+t.dataset.id,()=>excDetail(t.dataset.id))},
+ meas:t=>{const k=t.dataset.id;openM(()=>{const [d,c,x]=(MS[MS.length-1].k||k).split('|');return `${d} · ${c} · ${dLabel(x)}`},()=>measDetail(MS[MS.length-1].k||k));MS[MS.length-1].k=k},
+ measNav:t=>{MS[MS.length-1].k=t.dataset.id;PS.me=null;showM()},
+ imd:t=>openM('IMD '+t.dataset.id,()=>imdDetail(t.dataset.id)),ut:t=>openM('Usage '+t.dataset.id,()=>utDetail(t.dataset.id)),ifm:t=>openM('Message '+t.dataset.id,()=>ifmDetail(t.dataset.id)),
+ devNew:()=>openM('New meter',()=>devForm(null),true),devEdit:t=>openM('Edit meter '+t.dataset.id,()=>devForm(t.dataset.id),true),
+ spNew:()=>openM('New service point',()=>spForm(null),true),spEdit:t=>openM('Edit '+t.dataset.id,()=>spForm(t.dataset.id),true),
+ instNew:t=>openM('Record installation event',()=>instForm({dev:t.dataset.dev,sp:t.dataset.sp,ty:t.dataset.ty}),true),
+ utNew:t=>{PS.utSp=t.dataset.sp;closeM();go('usage')},
+ feedToggle:()=>{if(!can('ing.run')){toast('Your role cannot run the feed','warn');return}feedSet(!S.feed);log(S.feed?'Start feed':'Stop feed','Interface','IF-01/02');save();render()},
+ burst:()=>{for(let i=0;i<20;i++)feedTick();log('Send burst','Interface','IF-01/02','20 messages');upd()},
+ collectAll:()=>{const d1=addD(S.bd,-1);const p=pendingDevs(d1);p.forEach(d=>{let def=pickDef();if(def==='dup'||def==='fmt'||def==='unk')def=null;ingest(genMsg(d,d1,def),'IF')});log('Collect all','Interface','IF-01/02',`${p.length} meters for ${d1}`);toast(`${p.length} meters collected for ${dLabel(d1)}`);upd()},
+ ingTab:t=>{PS.ing.tab=t.dataset.t;render()},
+ tpl:t=>{const m=sampleMsgs();let txt;if(t.dataset.k==='json')txt=JSON.stringify(m,null,1);else{txt='msg_id,meter_id,date,channel,uom,reading,values\n'+m.flatMap(x=>x.channels.map(c=>[x.msgId,x.meterId,x.date,c.code,c.uom,c.reading??'',c.values?c.values.join(';'):''].join(','))).join('\n')}$('#uptext').value=txt},
+ upload:()=>{let msgs;try{msgs=parseUpload($('#uptext').value)}catch(e){PS.ing.upres=`<p class="bad-t">${esc(e.message)}</p>`;render();return}const recs=msgs.map(m=>ingest(m,'UPLOAD'));log('Upload file','Interface','UPLOAD',`${msgs.length} message(s)`);PS.ing.upres=resHtml(recs);upd()},
+ sendMsg:()=>{const txt=$('#cmptext').value;PS.cmp=PS.cmp||{};PS.cmp.txt=txt;let m;try{m=JSON.parse(txt)}catch(e){m=txt}const r=ingest(m,'MANUAL');log('Send message','Interface',r.if,r.msg+' → '+r.outcome);PS.cmp.res=resHtml([r]);upd()},
+ fixResend:t=>{const m=S.ifm.find(x=>x.id===t.dataset.id);PS.cmp={txt:m.raw,res:''};PS.ing.tab='compose';closeM();go('ingestion')},
+ imdRe:t=>{const im=S.imd.find(x=>x.id===t.dataset.id);const r=reprocessImd(im);toast(`Reprocessed ${im.id}: ${r}`,r==='Error'?'bad':'');upd()},
+ reAll:()=>{const l=S.imd.filter(m=>m.st==='Error');let ok=0;l.forEach(m=>{if(reprocessImd(m)!=='Error')ok++});toast(`${l.length} reprocessed, ${ok} now pass`);upd()},
+ mEdit:t=>{PS.me=PS.me&&PS.me.k===t.dataset.id&&PS.me.edit?null:{k:t.dataset.id,edit:true};refreshM()},
+ mEst:t=>{const [d,c,x]=t.dataset.id.split('|');const n=measEstimate(getFinal(d,c,x),$('#mEstM').value);toast(n?`${n} interval(s) estimated`:'Nothing to estimate',n?'':'warn');upd()},
+ mAccept:t=>{const [d,c,x]=t.dataset.id.split('|');const r=measAccept(getFinal(d,c,x),'');if(r)toast(r,'bad');else toast('Measurement accepted and final');upd()},
+ mReject:t=>{const k=t.dataset.id;openM('Reject measurement',()=>`<form data-f="mReject" data-k="${esc(k)}"><label class="fld">Reason *<input name="r" required></label><div class="row" style="margin-top:10px"><button class="btn red">Reject data</button></div></form>`,true)},
+ excSelPage:()=>{$$('[data-c="excSel"]').forEach(c=>{PS.exc.sel[c.dataset.id]=true});render()},excSelNone:()=>{PS.exc.sel={};render()},
+ excBulk:()=>{const u=$('#bulkU').value;const ids=Object.keys(PS.exc.sel).filter(k=>PS.exc.sel[k]);ids.forEach(id=>{const e=S.exc.find(x=>x.id===id);if(e&&ACTIVE.includes(e.st)){e.user=u;if(e.st==='Open')e.st='Assigned';e.hist.push({t:nowTs(),u:S.user,a:'Assigned to '+uName(u)+' (bulk)'})}});log('Bulk assign','Exception',ids.length+' items','to '+uName(u));PS.exc.sel={};toast(`${ids.length} exception(s) assigned to ${uName(u)}`);upd()},
+ ruleEdit:t=>openM('Edit rule '+t.dataset.id,()=>ruleForm(t.dataset.id),true),
+ utSend:t=>{const u=S.ut.find(x=>x.id===t.dataset.id);const r=sendUT(u);toast(r||`${u.id}: ${u.st}`,r||u.st==='Failed'?'bad':'');upd()},
+ utRecalc:t=>{const u=S.ut.find(x=>x.id===t.dataset.id);const n=createUT(u.sp,u.from,u.to);closeM();openM('Usage '+n.id,()=>utDetail(n.id));toast('New version '+n.id+': '+n.st);save();render()},
+ utSendAll:()=>{const l=S.ut.filter(u=>u.st==='Calculated');l.forEach(u=>sendUT(u));toast(`${l.length} sent · ${l.filter(u=>u.st==='Delivered').length} delivered · ${l.filter(u=>u.st==='Failed').length} failed`);upd()},
+ utRetryAll:()=>{const l=S.ut.filter(u=>u.st==='Failed');l.forEach(u=>sendUT(u));toast(`${l.length} retried · ${l.filter(u=>u.st==='Delivered').length} delivered`);upd()},
+ syncRun:()=>{const [s,d]=runSync();toast(`IF-03 created ${s} and ${d}; 1 record rejected`);upd()},
+ copy:t=>{const el=document.getElementById(t.dataset.t);const txt=el.value!=null&&el.tagName!=='PRE'?el.value:el.textContent;try{navigator.clipboard.writeText(txt).then(()=>toast('Copied'),()=>{el.select&&el.select();toast('Copy blocked – text selected, press Ctrl+C','warn')})}catch(e){toast('Copy not available','warn')}},
+ dl:t=>{const el=document.getElementById(t.dataset.t);if(DLS){DLS.save({filename:t.dataset.n,data:el.value}).then(()=>toast('File saved'),()=>toast('Download declined or unavailable – use Copy','warn'));return}try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([el.value],{type:'text/plain'}));a.download=t.dataset.n;document.body.appendChild(a);a.click();a.remove();toast('Download started (if your viewer allows it)')}catch(e){toast('Download blocked – use Copy','warn')}},
+ exportCsv:()=>{const o=PS.rpt.last;exportBox('report-'+PS.rpt.r+'.csv',toCSV(o.head,o.rows))},
+ auditCsv:()=>exportBox('audit-log.csv',toCSV(['time','user','role','action','record_type','record','note','before','after'],S.audit.map(x=>[x.t,uName(x.u),x.role,x.act,x.ent,x.id,x.note,JSON.stringify(x.b),JSON.stringify(x.a)]))),
+ exportState:()=>exportBox('mdms-simulator-state.json',JSON.stringify(S)),
+ importState:()=>openM('Import state',()=>`<p class="sm mut" style="margin-top:0">Paste an exported state, or choose the file.</p><input type="file" accept=".json" data-c="impfile" style="margin-bottom:8px"><label class="fld"><textarea id="imptext" rows="10"></textarea></label><div class="row" style="margin-top:10px"><button class="btn pri" data-a="importGo">Import and replace current data</button></div>`,true),
+ importGo:()=>{try{const o=JSON.parse($('#imptext').value);if(!o||o.v!==1||!Array.isArray(o.dev))throw new Error('Not a simulator export');feedSet(false);S=o;S.feed=false;RC.clear();idx();log('Import state','System','','Imported '+S.dev.length+' meters');closeM();upd();toast('State imported')}catch(e){toast('Import failed: '+e.message,'bad')}},
+ reset:()=>confirmBox('Reset demo data','All changes, exceptions, measurements and audit entries will be replaced by fresh sample data.',()=>{feedSet(false);try{localStorage.removeItem(LS)}catch(e){}RC.clear();seed();saveNow();render();toast('Demo data reset')},true),
+ advance:()=>confirmBox('Advance business day',`Move the business date from ${dLabel(S.bd)} to ${dLabel(addD(S.bd,1))}? The new D-1 will be ${dLabel(S.bd)}.`,()=>{const b=S.bd;S.bd=addD(S.bd,1);log('Advance business day','System','',`${b} → ${S.bd}`,b,S.bd);upd();toast('Business date is now '+dLabel(S.bd))}),
+ userAs:t=>switchUser(t.dataset.id),sq:t=>{PS.search.q=t.dataset.q;render()}
+};
+function switchUser(id){S.user=id;const u=me();log('Sign in','User',u.id,'Simulated identity provider sign-in as '+ROLES[u.role].n);S.ifm.unshift({id:nid('LOG',7),if:'IF-05',src:'IF',msg:'AUTH-'+Date.now().toString(36).toUpperCase(),meter:'',date:S.bd,ts:nowTs(),corr:nid('CORR',7),ch:0,retries:0,imds:[],outcome:'Accepted',res:'Token issued for '+u.name});
+ if(S.feed&&!can('ing.run'))feedSet(false);closeM();PS.exc.sel={};upd();toast(`Signed in as ${u.name} (${ROLES[u.role].n})`)}
+const F={
+ gsearch:(f,fd)=>{PS.search.q=(fd.get('q')||'').trim();$('#gq').value='';$('#nav').classList.remove('open');go('search')},
+ dev:(f,fd)=>{if(!can('md.edit'))return;const e=devSave(f,fd);if(e){$('#ferr').textContent=e;return}toast('Meter saved');backOrClose();upd()},
+ sp:(f,fd)=>{if(!can('md.edit'))return;const e=spSave(f,fd);if(e){$('#ferr').textContent=e;return}toast('Service point saved');backOrClose();upd()},
+ inst:(f,fd)=>{if(!can('inst.edit'))return;const e=instSave(fd);if(e&&!e.startsWith('__ok:')){$('#ferr').textContent=e;return}toast(e?e.slice(5):'Installation event recorded',e?'warn':'');backOrClose();upd()},
+ whoInst:(f,fd)=>{const spId=(fd.get('sp')||'').trim().toUpperCase(),d=fd.get('d');PS.inst.whoSp=spId;PS.inst.whoD=d;const sp=SPM.get(spId);const e=sp?spInstAt(spId,d):null;PS.inst.who=!sp?`Unknown service point ${esc(spId)}.`:e?`On <b>${dLabel(d)}</b>, <b>${esc(spId)}</b> was served by meter <b>${esc(e.dev)}</b> (event ${esc(e.id)}, from ${esc(e.from)}${e.to?' to '+esc(e.to):', still installed'}).`:`No meter was installed at ${esc(spId)} on ${dLabel(d)}.`;render()},
+ measEdit:(f,fd)=>{if(!can('meas.edit'))return;const k=f.dataset.k;const [d,c,x]=k.split('|');let rec=getFinal(d,c,x);const reason=(fd.get('reason')||'').trim();if(!reason){$('#ferr').textContent='A reason is required (FR-VEE-004)';return}
+  rec=materialize(rec);const chg=[];
+  if(rec.kind==='I'){for(let i=0;i<rec.vals.length;i++){const raw=fd.get('v'+i);if(raw==null)continue;const v=raw.trim()===''?null:+raw;if(v!=null&&(isNaN(v)||v<0)){$('#ferr').textContent=`Invalid value at ${tIdx(i,chOf(DM.get(d),c).int)}`;return}if(v!==rec.vals[i]&&!(v==null&&rec.vals[i]==null)){chg.push([i,rec.vals[i],v]);if(rec.orig[i]===undefined)rec.orig[i]=rec.vals[i];rec.vals[i]=v;rec.q[i]=v==null?'R':'D'}}}
+  else{const v=+fd.get('read');if(isNaN(v)||v<0){$('#ferr').textContent='Invalid reading';return}if(v!==rec.read){chg.push([0,rec.read,v]);if(rec.orig.r===undefined)rec.orig.r=rec.read;rec.read=v;rec.qs='D'}}
+  if(!chg.length&&!fd.get('fin')){$('#ferr').textContent='No values changed';return}
+  if(chg.length){rec.ver=(rec.ver||1)+1;rec.hist.push({t:nowTs(),u:S.user,a:`Edited ${chg.length} value(s)`,r:reason,ch:chg});log('Edit measurement','Measurement',k,reason,chg.map(c=>c[1]),chg.map(c=>c[2]))}
+  if((fd.get('fin')||rec.kind==='S')&&rec.st==='Pending'){if(rec.kind==='I'&&rec.vals.some(v=>v==null))toast('Saved, but still held: some intervals have no value','warn');else finalize(rec,'Corrected by '+uName(S.user)+': '+reason)}
+  PS.me=null;toast('Correction saved');upd()},
+ mReject:(f,fd)=>{const [d,c,x]=f.dataset.k.split('|');measReject(getFinal(d,c,x),fd.get('r'));backM();upd();toast('Measurement rejected')},
+ excAct:(f,fd,sub)=>{const e=S.exc.find(x=>x.id===f.dataset.id);const act=sub&&sub.value;if(!act)return;const r=excAct(e,act,fd);if(r){$('#ferr').textContent=r;return}toast(`${e.id}: ${e.st}`);upd()},
+ rule:(f,fd)=>{if(!can('vee.config'))return;const r=S.rules.find(x=>x.code===f.dataset.id);const reason=(fd.get('reason')||'').trim();if(!reason){$('#ferr').textContent='A reason is required';return}const ch=[];
+  const seq=+fd.get('seq');if(!(seq>0)){$('#ferr').textContent='Sequence must be a positive number';return}if(seq!==r.seq){ch.push(`seq ${r.seq}→${seq}`);r.seq=seq}
+  if(!r.lock){const sv=fd.get('sev');if(sv!==r.sev){ch.push(`severity ${r.sev}→${sv}`);r.sev=sv}const on=!!fd.get('on');if(on!==r.on){ch.push(on?'enabled':'disabled');r.on=on}}
+  const svc=fd.get('svc');if(svc!==r.svc){ch.push(`service ${r.svc}→${svc}`);r.svc=svc}
+  for(const k in r.p){let v;if(k==='method')v=fd.get('p_'+k);else if(k==='warnOnEst')v=!!fd.get('p_'+k);else{v=+fd.get('p_'+k);if(isNaN(v)||v<0){$('#ferr').textContent=`${PL[k]} must be a positive number`;return}}if(v!==r.p[k]){ch.push(`${k} ${r.p[k]}→${v}`);r.p[k]=v}}
+  if(!ch.length){$('#ferr').textContent='Nothing changed';return}S.ruleVer++;S.ruleHist.unshift({v:S.ruleVer,t:nowTs(),u:S.user,code:r.code,ch:ch.join('; '),r:reason});log('Change VEE rule','VEE rule',r.code,ch.join('; ')+' · '+reason,null,'v'+S.ruleVer);closeM();toast(`Rule set v${S.ruleVer} active`);upd()},
+ veeTest:(f,fd)=>{PS.vee.test=veeTestRun((fd.get('dev')||'').trim().toUpperCase(),fd.get('def'));render()},
+ cmpGen:(f,fd)=>{const d=DM.get((fd.get('dev')||'').trim().toUpperCase());const date=fd.get('d');PS.cmp={dev:fd.get('dev'),d:date,def:fd.get('def'),res:''};if(!d||!okDate(date)){PS.cmp.res='<p class="bad-t">Choose a known meter and a date.</p>';render();return}
+  const m=genMsg(d,date,fd.get('def')||null);m.source='MANUAL-TEST';PS.cmp.txt=JSON.stringify(m,null,1);render()},
+ utCalc:(f,fd)=>{if(!can('usage.run'))return;const from=fd.get('from'),to=fd.get('to'),scope=fd.get('scope');if(!okDate(from)||!okDate(to)||from>to){$('#ferr').textContent='Choose a valid period';return}if(to>=S.bd){$('#ferr').textContent='Period must end before the business date';return}if(diffD(from,to)>62){$('#ferr').textContent='Period is limited to 62 days in the simulator';return}
+  if(scope==='one'){const sp=SPM.get((fd.get('sp')||'').trim().toUpperCase());if(!sp){$('#ferr').textContent='Choose a service point, or a batch scope';return}const u=createUT(sp.id,from,to);PS.utSp=sp.id;upd();openM('Usage '+u.id,()=>utDetail(u.id));return}
+  const l=S.sp.filter(s=>(scope==='all'||s.svc===scope)&&S.inst.some(e=>e.sp===s.id&&e.from<=to&&(!e.to||e.to>from)));const res=l.map(s=>createUT(s.id,from,to));toast(`Batch: ${res.length} calculated · ${res.filter(u=>u.st==='Calculated').length} eligible · ${res.filter(u=>u.st!=='Calculated').length} not eligible`);upd()},
+ userAdd:(f,fd)=>{if(!can('admin'))return;const n=(fd.get('name')||'').trim();if(!n)return;const id='u.'+n.toLowerCase().replace(/[^a-z]/g,'').slice(0,8)+(S.users.length+1);S.users.push({id,name:n,role:fd.get('role'),on:true});log('Create user','User',id,n+' as '+ROLES[fd.get('role')].n);upd()}
+};
+function backOrClose(){if(MS.length>1)backM();else closeM()}
+const C={
+ feedRate:t=>{S.set.feedRate=+t.value;if(S.feed)feedSet(true);save();topRender()},defect:t=>{S.set.defect=+t.value;save();render()},defType:t=>{S.set.defTypes[t.dataset.k]=t.checked;save()},
+ spAt:t=>{PS.spAt=PS.spAt||{};PS.spAt[t.dataset.id]=t.value;refreshM()},
+ excSel:t=>{PS.exc.sel[t.dataset.id]=t.checked;render()},
+ ruleOn:t=>{const r=S.rules.find(x=>x.code===t.dataset.id);r.on=t.checked;S.ruleVer++;S.ruleHist.unshift({v:S.ruleVer,t:nowTs(),u:S.user,code:r.code,ch:r.on?'enabled':'disabled',r:'Quick toggle'});log('Change VEE rule','VEE rule',r.code,r.on?'enabled':'disabled',null,'v'+S.ruleVer);upd()},
+ peak0:t=>{const v=Math.max(0,Math.min(23,+t.value||0));S.set.peak[0]=Math.min(v,S.set.peak[1]-1);log('Change setting','Settings','TOU','Peak start '+S.set.peak[0]);save()},
+ peak1:t=>{const v=Math.max(1,Math.min(24,+t.value||24));S.set.peak[1]=Math.max(v,S.set.peak[0]+1);log('Change setting','Settings','TOU','Peak end '+S.set.peak[1]);save()},
+ allowEst:t=>{S.set.allowEst=t.checked;log('Change setting','Settings','Billing','Allow estimated: '+t.checked);save()},
+ billFail:t=>{S.set.billFail=Math.max(0,Math.min(100,+t.value||0));save()},
+ pageSize:t=>{S.set.pageSize=+t.value;save();render()},
+ userRole:t=>{const u=S.users.find(x=>x.id===t.dataset.id);const b=u.role;u.role=t.value;log('Change role','User',u.id,`${ROLES[b].n} → ${ROLES[u.role].n}`,b,u.role);upd()},
+ userOn:t=>{const u=S.users.find(x=>x.id===t.dataset.id);u.on=t.checked;log(u.on?'Activate user':'Deactivate user','User',u.id);upd()},
+ upfile:t=>{const f=t.files[0];if(!f)return;f.text().then(x=>{$('#uptext').value=x})},
+ impfile:t=>{const f=t.files[0];if(!f)return;f.text().then(x=>{$('#imptext').value=x})}
+};
+
+/* ================= events & init ================= */
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t||t.disabled)return;const a=A[t.dataset.a];if(!a)return;if(t.tagName==='A')e.preventDefault();
+ if(t.tagName==='TR'&&e.target.closest('button,input,select,a,label')&&e.target.closest('[data-a]')!==t)return;try{a(t,e)}catch(err){console.error(err);toast('Error: '+err.message,'bad')}});
+document.addEventListener('submit',e=>{const f=e.target.closest('form[data-f]');if(!f)return;e.preventDefault();try{F[f.dataset.f](f,new FormData(f),e.submitter)}catch(err){console.error(err);toast('Error: '+err.message,'bad')}});
+let psT=null;
+function setPS(path,val,deb){const [v,k]=path.split('.');PS[v][k]=val;if(k!=='pg')PS[v].pg=1;clearTimeout(psT);if(deb)psT=setTimeout(render,250);else render()}
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.ps&&(t.type==='search'||t.type==='text'))setPS(t.dataset.ps,t.value,true)});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.ps&&t.type!=='search'&&t.type!=='text')setPS(t.dataset.ps,t.type==='checkbox'?t.checked:t.value,false);if(t.dataset.c&&C[t.dataset.c]){try{C[t.dataset.c](t)}catch(err){console.error(err);toast('Error: '+err.message,'bad')}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&MS.length)closeM()});
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeM()});
+$('#who').addEventListener('change',e=>switchUser(e.target.value));
+$('#nav').addEventListener('click',e=>{if(e.target.closest('a'))$('#nav').classList.remove('open')});
+window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
+window.addEventListener('beforeunload',()=>{if(S)saveNow()});
+let DLS=null;try{if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{DLS=d}).catch(()=>{})}catch(e){}
+if(!load()){seed();saveNow()}
+render();
+}
+
+</script>
+</body>
+</html>

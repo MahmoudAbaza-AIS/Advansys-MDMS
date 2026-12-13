@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Deliberately no Oracle package: the owner allows open-source dependencies only. The site that deploys on
+       Oracle registers its own ADO.NET provider factory at runtime (see OracleModule). -->
+  <ItemGroup>
+    <ProjectReference Include="..\Advansys.Data\Advansys.Data.csproj" />
+  </ItemGroup>
+</Project>

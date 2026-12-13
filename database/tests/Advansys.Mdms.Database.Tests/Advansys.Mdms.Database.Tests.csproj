@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CA1707;CA2007;CA1861;xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.MsSql" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\tools\Advansys.Mdms.DbModel\Advansys.Mdms.DbModel.csproj" />
+    <ProjectReference Include="..\..\tools\Advansys.Mdms.DbTool\Advansys.Mdms.DbTool.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data\Advansys.Data.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data.PostgreSql\Advansys.Data.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data.SqlServer\Advansys.Data.SqlServer.csproj" />
+  </ItemGroup>
+</Project>
