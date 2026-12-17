@@ -1,92 +1,75 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { onMounted, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useSessionStore } from '@/features/auth/stores/session';
+import { getApi } from '@/shared/api/createApi';
+import { can } from '@/shared/auth/capabilities';
+import AsyncState from '@/shared/components/AsyncState.vue';
+import ListPager from '@/shared/components/ListPager.vue';
 import PageHeader from '@/shared/components/PageHeader.vue';
-import StatusChip from '@/shared/components/StatusChip.vue';
-import { DISTRICTS, servicePoints as all } from '@/shared/static/fixtures';
+import { usePagedList } from '@/shared/composables/usePagedList';
+import { useDialogs } from '@/shared/dialogs/dialogs';
+import { statusTone } from '@/shared/quality';
+import { useLookups } from '../lookups';
 
-const q = ref('');
-const svc = ref('');
-const district = ref('');
-const st = ref('');
-
-const rows = computed(() => {
-  let a = [...all];
-  if (svc.value) a = a.filter((s) => s.svc === svc.value);
-  if (st.value) a = a.filter((s) => s.st === st.value);
-  if (district.value) a = a.filter((s) => s.district === district.value);
-  if (q.value) {
-    const needle = q.value.toLowerCase();
-    a = a.filter((s) =>
-      `${s.id} ${s.acct} ${s.cust} ${s.meter}`.toLowerCase().includes(needle),
-    );
-  }
-  return a;
-});
+/** Prototype Service points list (index.html 604-609) on GET /service-points; PII masked without pii.view. */
+const { t } = useI18n();
+const session = useSessionStore();
+const dialogs = useDialogs();
+const lookups = useLookups();
+const list = usePagedList((q, signal) => getApi().listServicePoints(q, signal), { q: '', serviceType: '', districtCode: '', status: '' });
+watch(() => dialogs.stack.length, (n) => n === 0 && list.load());
+onMounted(() => void lookups.ensure());
 </script>
 
 <template>
-  <PageHeader
-    title="Service points"
-    context="Locations where electricity or water is supplied, with customer reference, tariff and the meter installed now. Customer names and addresses are masked for your role."
-    :reqs="['FR-MDM-003', 'FR-MDM-006', 'FR-OPS-005']"
-  >
+  <PageHeader :title="t('sp.title')" :context="t('sp.subtitle')">
     <template #actions>
-      <button type="button" class="btn pri">New service point</button>
+      <button v-if="can(session.permissions, 'md.edit')" type="button" class="btn pri" data-testid="sp-new" @click="dialogs.open('sp-form', 'new', t('sp.new'))">{{ t('sp.new') }}</button>
     </template>
   </PageHeader>
+  <p v-if="!session.user?.piiVisible" class="sm mut">{{ t('sp.masked') }}</p>
 
   <div class="filters">
-    <input v-model="q" type="search" placeholder="SP ID, account, customer, address, meter" />
-    <select v-model="svc" aria-label="Service">
-      <option value="">All services</option>
-      <option value="E">Electricity</option>
-      <option value="W">Water</option>
+    <input v-model="list.filters.q" type="search" :placeholder="t('list.text')" :aria-label="t('list.text')" />
+    <select v-model="list.filters.serviceType" :aria-label="t('field.serviceType')">
+      <option value="">{{ t('service.all') }}</option>
+      <option value="E">{{ t('service.E') }}</option>
+      <option value="W">{{ t('service.W') }}</option>
     </select>
-    <select v-model="district" aria-label="District">
-      <option value="">All districts</option>
-      <option v-for="d in DISTRICTS" :key="d" :value="d">{{ d }}</option>
+    <select v-model="list.filters.districtCode" :aria-label="t('field.districtCode')">
+      <option value="">{{ t('list.all') }}</option>
+      <option v-for="x in lookups.lookups?.districts ?? []" :key="x.code" :value="x.code">{{ x.name }}</option>
     </select>
-    <select v-model="st" aria-label="Status">
-      <option value="">All statuses</option>
-      <option value="Active">Active</option>
-      <option value="Pending install">Pending install</option>
-      <option value="Inactive">Inactive</option>
+    <select v-model="list.filters.status" :aria-label="t('field.status')">
+      <option value="">{{ t('list.all') }}</option>
+      <option v-for="s in ['PENDING_INSTALL', 'ACTIVE', 'INACTIVE']" :key="s" :value="s">{{ t(`statusLabel.${s}`) }}</option>
     </select>
   </div>
 
-  <div class="scroll">
-    <table>
+  <AsyncState v-if="list.error.value" kind="error" :message="t(`errors.${list.error.value.kind}`)" :correlation-id="list.error.value.correlationId" :retry-label="t('errors.retry')" @retry="list.load()" />
+  <div v-else class="card scroll">
+    <table data-testid="sp-table">
       <thead>
         <tr>
-          <th>Service point</th>
-          <th>Service</th>
-          <th>Customer</th>
-          <th>Account</th>
-          <th>District</th>
-          <th>Tariff</th>
-          <th>Status</th>
-          <th>Meter now</th>
+          <th>{{ t('field.spNo') }}</th><th>{{ t('field.serviceType') }}</th><th>{{ t('field.customerName') }}</th><th>{{ t('field.addressLine') }}</th>
+          <th>{{ t('field.districtCode') }}</th><th>{{ t('field.tariffCode') }}</th><th>{{ t('field.currentMeter') }}</th><th>{{ t('field.status') }}</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="s in rows" :key="s.id" class="click">
-          <td class="nw"><b>{{ s.id }}</b></td>
-          <td>
-            <span class="svc" :class="s.svc === 'E' ? 'e' : 'w'">
-              {{ s.svc === 'E' ? 'Electricity' : 'Water' }}
-            </span>
-          </td>
-          <td>{{ s.cust }}</td>
-          <td class="mono">{{ s.acct }}</td>
-          <td>{{ s.district }}</td>
-          <td class="mono">{{ s.tariff }}</td>
-          <td><StatusChip :status="s.st" /></td>
-          <td class="nw">
-            <template v-if="s.meter">{{ s.meter }}</template>
-            <span v-else class="mut">none</span>
-          </td>
+        <tr v-for="s in list.rows.value" :key="s.id" class="click" tabindex="0" @click="dialogs.open('service-point', s.spNo, s.spNo)" @keydown.enter="dialogs.open('service-point', s.spNo, s.spNo)">
+          <td class="mono"><bdi>{{ s.spNo }}</bdi></td>
+          <td><span class="chip" :class="s.serviceType === 'E' ? 'el' : 'wa'">{{ t(`service.${s.serviceType}`) }}</span></td>
+          <td>{{ s.customerName ?? '•••' }}</td>
+          <td>{{ s.addressLine ?? '•••' }}</td>
+          <td>{{ s.districtCode }}</td>
+          <td>{{ s.tariffCode }}</td>
+          <td class="mono">{{ s.meterNo ?? '' }}</td>
+          <td><span class="chip" :class="statusTone(s.status)">{{ t(`statusLabel.${s.status}`) }}</span></td>
         </tr>
+        <tr v-if="!list.loading.value && list.rows.value.length === 0"><td colspan="8" class="mut">{{ t('states.noMatches') }}</td></tr>
       </tbody>
     </table>
+    <ListPager :page="list.page.value" :pages="list.pages.value" :total="list.total.value" :loading="list.loading.value" @go="list.go" />
   </div>
 </template>

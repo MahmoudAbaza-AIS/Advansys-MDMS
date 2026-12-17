@@ -186,7 +186,10 @@ public sealed class PostgreSqlInstallTests(PostgreSqlFixture db)
         await using var s = await PostgreSqlFixture.OpenAsync(db.AppConnection);
         Assert.Equal(1L, await s.ScalarAsync<long>("SELECT count(*) FROM mdm.vee_rule_set WHERE status = 'ACTIVE'"));
         Assert.Equal(MdmsModel.VeeRules.Count, (int)await s.ScalarAsync<long>("SELECT count(*) FROM mdm.vee_rule r JOIN mdm.vee_rule_set s ON s.id = r.rule_set_id WHERE s.version_no = 1"));
-        Assert.Equal(10, (int)await s.ScalarAsync<int>("SELECT (params->>'factor')::int FROM mdm.vee_rule WHERE rule_code = 'SPK'"));
+        // Prototype (/index.html RULES0) thresholds, PROPOSED (Q-07)
+        Assert.Equal(8, (int)await s.ScalarAsync<int>("SELECT (params->>'factor')::int FROM mdm.vee_rule WHERE rule_code = 'SPK'"));
+        Assert.Equal("INTERP", await s.ScalarAsync<string>("SELECT params->>'method' FROM mdm.vee_rule WHERE rule_code = 'MISS'"));
+        Assert.Equal("DEV,INST", await s.ScalarAsync<string>("SELECT string_agg(rule_code, ',' ORDER BY sequence_no) FROM mdm.vee_rule WHERE is_locked"));
         Assert.Contains("PROPOSED", await s.ScalarAsync<string>("SELECT change_reason FROM mdm.vee_rule_set WHERE version_no = 1"), StringComparison.Ordinal);
     }
 

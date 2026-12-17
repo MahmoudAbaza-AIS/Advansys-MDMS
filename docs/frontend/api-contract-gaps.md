@@ -1,59 +1,55 @@
 # Frontend API contract gaps
 
-Last updated: 2026-12-13 (frontend session 1).
+Last updated: 2026-12-16 (Phase A). Replaces the 2026-12-13 version, which said no `/api/v1/*` business
+endpoints existed. That is no longer true.
 
-## Verified in this build
+## Current state
 
-| Endpoint | Evidence | Notes |
-|---|---|---|
-| `GET /health/live` | `backend/src/Advansys.Mdms.Api/Program.cs`; status.md check 18 | Returns plain text Healthy/Degraded/Unhealthy. No business API. |
-| `GET /openapi/v1.json`, `GET /docs` | Development only when `ApiDocs:Enabled` | Scaffold OpenAPI documents health only. |
+- The API exposes **92 `/api/v1` endpoints** (`backend/src/Advansys.Mdms.Api/Endpoints/Endpoints.cs`):
 
-**No `/api/v1/*` business endpoints exist in this repository yet.** Frontend mock mode is required for UI work until M3.
+  | Group | Endpoints |
+  |---|---|
+  | Auth | 7 |
+  | Master data | 20 |
+  | Imports | 4 |
+  | Sync | 1 |
+  | Ingestion | 4 |
+  | Measurements | 5 |
+  | Events | 3 |
+  | Commands | 5 |
+  | VEE | 7 |
+  | Exceptions | 5 |
+  | Usage | 6 |
+  | Outbox | 2 |
+  | Dashboard | 1 |
+  | Reports | 4 |
+  | Admin | 18 |
 
-## Candidate contract (prior build — not agreed for this build)
+  The OpenAPI document is served at `/openapi/v1.json` in Development (ADR-0007), and is the contract
+  source for typed clients.
+- The HES simulator exposes about 17 endpoints under `/api/v1/sim` (`hes-simulator/src/Advansys.HesSim.Service/Api/SimApi.cs`).
+  Mock billing exposes 5 endpoints (`backend/src/Advansys.Mdms.MockBilling/Program.cs:28-60`).
+- The frontend `MdmsApi` has **9 methods**. Only the 5 auth/session methods are used by screens.
 
-Source: `reference/prior-build/.../api-reference.md` (91 endpoints). Used only as a **candidate** shape for typed mocks and gap tracking. Must be re-verified when M3 OpenAPI ships.
+## Defects in the existing client (fix in Phase C)
 
-### Auth / session — missing verification
+| Method | Client sends | Backend expects | Evidence |
+|---|---|---|---|
+| `reprocessImd` | `{ ids }` | `{ messages: [{ id, readDate }], reason }` | `frontend/src/shared/api/httpClient.ts:152-153`; `Application/Features/Measurements/Measurements.cs:49` |
+| `listImd` | `correlationId`, `fromUtc`, `toUtc`, `commodity`, `source` | `corrId`, `from`, `to` (DateOnly); no commodity/source | `Measurements.cs:16-27` |
+| `logout` | no body | `Logout(string? RefreshToken)` body | `Application/Features/Auth/Auth.cs:85` (not run; to verify) |
+| (missing) `refresh` | — | `POST /auth/refresh` (rotation) | no client-side token refresh |
 
-| Gap | Detail |
-|---|---|
-| Auth mode discovery | Candidate `GET /api/v1/auth/config` response shape (mode Jwt/Oidc/None, OIDC client/authority, demo flags) not present in this API |
-| Token storage | Prior tech doc: access JWT in memory; refresh hashed server-side. Not implemented here — mock keeps access token in memory only |
-| Refresh / logout | Candidate POST refresh/logout; concurrency/dedup rules unverified |
-| Locale codes | Prior locale API exists; mapping to UI `en`, `ar`, `fr`, `zh-Hans`, `es`, `ur` vs any server codes **unconfirmed** |
-| Problem details | Candidate RFC 9457 with stable `code`; field-error schema unconfirmed in this build |
+## Endpoints the UI needs but the backend lacks
 
-### Dashboard / ingestion (session 1 consumers)
+The full list is in [ui-parity-matrix.md](ui-parity-matrix.md#backend-gaps-that-block-parity-must-be-added-in-phase-c-not-faked).
+Summary: unified search, single IMD detail and history, measurement accept and reject, estimation method
+choice, extra exception resolutions, business date (Q-16), manual reading upload or compose (Q-17), bulk
+send/retry, meter-inventory and interface-activity reports, audit CSV, demo-seed controls.
 
-| Gap | Detail |
-|---|---|
-| `GET /api/v1/dashboard` | DTO fields for fleet split, completeness, exceptions, backlog, 14-day trend, consumption, attention, billing 30-day — **unconfirmed** |
-| Dashboard refresh cadence | User Guide: every minute; whether server supports ETag/conditional or push — **unconfirmed** |
-| `GET /api/v1/ingestion/imd` | Query params (`page`, `size`, `q`, status, meter, commodity, source, correlation, time range) and result DTO — **unconfirmed** |
-| `GET /api/v1/ingestion/backlog` | Shape of landing vs channel-day counts — **unconfirmed** |
-| `POST /api/v1/ingestion/reprocess` | Request body (ids), eligibility rules, accepted/ineligible response — **unconfirmed** |
-| Opaque IDs | Prior paths use `{id:long}` / `{mcId:long}`; whether IDs exceed JS safe integer — **unconfirmed**; UI treats IDs as **string** |
+## Still open
 
-### Permissions
-
-| Gap | Detail |
-|---|---|
-| Effective permissions | Candidate `GET /auth/me` must return permission codes; role names alone are insufficient (admin-editable roles) |
-| `pii.view` grants | Seed PROPOSED matrix grants `pii.view` only to ADM; User Guide implies broader PII visibility — **Q-04** |
-| Prototype codes | Prototype `ing.run`, `pii`, `admin`, `audit` are **not** seed codes — discarded |
-
-### Other modules (blocked on M3)
-
-All remaining candidate endpoints (master data, measurements, exceptions, VEE, events/commands, usage/outbox, reports, admin, audit) — **unverified**. Do not invent production contracts.
-
-### HES simulator API
-
-Candidate from HES Guide §8 (`/status`, `/start`, `/stop`, `/settings`, `/backfill`, `/scenarios`, …). This build's `hes-simulator` host is scaffold-only — **unverified**. Separate UI base URL required.
-
-## Frontend handling until verified
-
-- Single typed `MdmsApi` interface; `mock` adapter implements deterministic fixtures; `http` adapter calls configured base URL.
-- Production builds: `VITE_API_MODE=real` (or unset mock); **no silent mock fallback** when API fails.
-- Documented Vite proxy for `/api` and `/health` → local API when developing against a real host.
+- Permission codes differ across the prototype (13), the backend (28, `Application/Common/Abstractions.cs:207-237`)
+  and the frontend `shared/auth/permissions.ts` (19). The backend catalogue is authoritative. The matrix itself
+  is PROPOSED (Q-04).
+- Locale codes: UI `zh-Hans` vs the server locale value accepted by `PUT /auth/locale`. Verify in Phase C.

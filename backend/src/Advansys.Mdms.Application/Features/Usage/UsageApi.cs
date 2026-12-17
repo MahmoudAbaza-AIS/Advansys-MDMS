@@ -138,7 +138,11 @@ internal sealed class UsageHandlers(IUnitOfWork uow, ICurrentUser me, IAuditWrit
     public async Task<bool> Handle(QueueUsage request, CancellationToken cancellationToken)
     {
         var s = await uow.SessionAsync(cancellationToken).ConfigureAwait(false);
-        await UsageProcessor.QueueAsync(s, request.Id, clock.GetUtcNow().UtcDateTime, cancellationToken).ConfigureAwait(false);
+        if (await UsageProcessor.QueueAsync(s, request.Id, clock.GetUtcNow().UtcDateTime, cancellationToken).ConfigureAwait(false) is { } blockedBy)
+        {
+            throw AppException.Conflict("duplicate_blocked", $"Same period already delivered as {blockedBy}; set billing.redeliver_corrections to true to send corrections.");
+        }
+
         audit.Record("USAGE_QUEUED", "usage_txn", request.Id.ToString(CultureInfo.InvariantCulture));
         return true;
     }

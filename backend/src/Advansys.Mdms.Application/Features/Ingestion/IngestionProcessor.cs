@@ -38,7 +38,7 @@ public sealed class IngestionProcessor(LocalCalendar calendar, string worker)
         var rows = await s.QueryAsync<RuleRow>(
             "SELECT r.rule_code, r.sequence_no, r.service_type, r.channel_kind, r.severity, r.is_enabled, r.stops_chain, r.params FROM mdm.vee_rule r JOIN mdm.vee_rule_set s ON s.id = r.rule_set_id WHERE s.version_no = @v ORDER BY r.sequence_no",
             new { v = version }, ct).ConfigureAwait(false);
-        return rows.Select(r => new VeeRule(r.RuleCode, r.SequenceNo, r.ServiceType, r.ChannelKind, r.Severity, r.IsEnabled, r.StopsChain, VeeRule.ParseParameters(r.Params))).ToList();
+        return rows.Select(r => VeeRule.FromJson(r.RuleCode, r.SequenceNo, r.ServiceType, r.ChannelKind, r.Severity, r.IsEnabled, r.StopsChain, r.Params)).ToList();
     }
 
     /// <summary>Processes one landing message.</summary>
@@ -111,20 +111,28 @@ public sealed class IngestionProcessor(LocalCalendar calendar, string worker)
         var anyRejected = false;
         var intervalTotals = new Dictionary<string, decimal?>(StringComparer.Ordinal);
         var ctx = new DayContext(b, device, install, now, rules.Version, hash);
+        var duplicateContent = 0;
 
         // 3. Interval channels first (register SUM needs their totals)
         foreach (var group in intervals.GroupBy(i => i.ChannelCode, StringComparer.Ordinal))
         {
             var mc = mcs.FirstOrDefault(m => m.ChannelCode == group.Key);
+            var channelHash = LandingContract.PayloadHash(group.Select(i => new LandingInterval(i.ChannelCode, i.UomCode, i.SeqNo, i.Value)), []);
+            if (await DuplicateContentAsync(s, ctx with { Hash = channelHash }, outcome, group.Key, mc, group.First().UomCode, "I", ct).ConfigureAwait(false))
+            {
+                duplicateContent++;
+                continue;
+            }
+
             var minutes = mc?.IntervalMinutes ?? group.First().IntervalMinutes;
             var expected = calendar.IntervalCount(b.ReadDate, minutes);
-            var history = mc is null ? ChannelHistory.None : await HistoryAsync(s, mc.Id, b.ReadDate, ct).ConfigureAwait(false);
+            var history = mc is null ? ChannelHistory.None : await HistoryAsync(s, mc.Id, b.ReadDate, calendar, minutes, expected, ct).ConfigureAwait(false);
             var input = new IntervalDayInput(
                 serviceType, device is not null, mc is not null, install is not null, mc?.UomCode ?? string.Empty, group.First().UomCode, expected,
                 group.Select(i => new ReceivedInterval(i.SeqNo, i.Value)).ToList(), history);
             var result = VeeEngine.ValidateInterval(rules.Rules, input);
             intervalTotals[group.Key] = result.Outcome == DayOutcome.Rejected ? null : result.Total;
-            exceptions += await this.StoreIntervalDayAsync(s, ctx, group.Key, group.First().UomCode, mc, minutes, dayStart, result, ct).ConfigureAwait(false);
+            exceptions += await this.StoreIntervalDayAsync(s, ctx with { Hash = channelHash }, group.Key, group.First().UomCode, mc, minutes, dayStart, result, ct).ConfigureAwait(false);
             anyHeld |= result.Outcome == DayOutcome.Pending;
             anyRejected |= result.Outcome == DayOutcome.Rejected;
         }
@@ -133,6 +141,13 @@ public sealed class IngestionProcessor(LocalCalendar calendar, string worker)
         foreach (var r in registers)
         {
             var mc = mcs.FirstOrDefault(m => m.ChannelCode == r.ChannelCode);
+            var registerHash = LandingContract.PayloadHash([], [new LandingRegister(r.ChannelCode, r.UomCode, r.Value)]);
+            if (await DuplicateContentAsync(s, ctx with { Hash = registerHash }, outcome, r.ChannelCode, mc, r.UomCode, "S", ct).ConfigureAwait(false))
+            {
+                duplicateContent++;
+                continue;
+            }
+
             decimal? prev = null;
             if (mc is not null)
             {
@@ -146,7 +161,7 @@ public sealed class IngestionProcessor(LocalCalendar calendar, string worker)
                 serviceType, device is not null, mc is not null, install is not null, mc?.UomCode ?? string.Empty, r.UomCode, r.Value, prev, mc?.DialMax,
                 linked is not null && intervalTotals.TryGetValue(linked, out var sum) ? sum : null);
             var result = VeeEngine.ValidateRegister(rules.Rules, input);
-            exceptions += await this.StoreRegisterDayAsync(s, ctx, r, mc, result, ct).ConfigureAwait(false);
+            exceptions += await this.StoreRegisterDayAsync(s, ctx with { Hash = registerHash }, r, mc, result, ct).ConfigureAwait(false);
             anyHeld |= result.Outcome == DayOutcome.Pending;
             anyRejected |= result.Outcome == DayOutcome.Rejected;
         }
@@ -157,10 +172,42 @@ public sealed class IngestionProcessor(LocalCalendar calendar, string worker)
             exceptions += await this.RaiseAsync(s, ctx, null, null, null, new VeeFinding("CNT", "ERROR", true, "Message has no readings", null), ct).ConfigureAwait(false);
         }
 
-        var ifOutcome = anyRejected ? "REJECTED" : anyHeld ? "HELD" : "ACCEPTED";
-        await this.LogAsync(s, iface, b, ifOutcome, "read_batch", b.MeterNo, $"{outcome}; {channelCodes.Count} channel(s); {exceptions} exception(s)", now, ct).ConfigureAwait(false);
+        // Every channel equal to the current measurements: "Duplicate content" (prototype), no new version anywhere.
+        var allDuplicate = channelCodes.Count > 0 && duplicateContent == channelCodes.Count;
+        if (allDuplicate)
+        {
+            outcome = "DUPLICATE_CONTENT";
+        }
+
+        var ifOutcome = anyRejected ? "REJECTED" : anyHeld ? "HELD" : allDuplicate ? "DUPLICATE" : "ACCEPTED";
+        await this.LogAsync(s, iface, b, ifOutcome, "read_batch", b.MeterNo, $"{outcome}; {channelCodes.Count} channel(s); {duplicateContent} duplicate content; {exceptions} exception(s)", now, ct).ConfigureAwait(false);
         await MarkAsync(s, b, "PROCESSED", null, now, ct).ConfigureAwait(false);
         return new BatchOutcome(b.Id, outcome, "PROCESSED", channelCodes.Count, exceptions);
+    }
+
+    /// <summary>
+    /// A channel-day whose content equals the current measurement's content (another message ID) is recorded as a DUPLICATE IMD
+    /// and creates no new version (prototype "Duplicate content"). Reprocessing the same landing row always re-runs VEE.
+    /// </summary>
+    private static async Task<bool> DuplicateContentAsync(DbSession s, DayContext c, string outcome, string channel, McRow? mc, string uom, string kind, CancellationToken ct)
+    {
+        if (mc is null || outcome == "REPROCESS")
+        {
+            return false;
+        }
+
+        var current = await s.QuerySingleOrDefaultAsync<CurrentImdRow>(
+            kind == "S"
+                ? "SELECT i.id, i.payload_hash FROM mdm.register_value md JOIN mdm.imd i ON i.id = md.imd_id AND i.read_date = md.read_date WHERE md.mc_id = @mc AND md.read_date = @d"
+                : "SELECT i.id, i.payload_hash FROM mdm.measurement_day md JOIN mdm.imd i ON i.id = md.imd_id AND i.read_date = md.read_date WHERE md.mc_id = @mc AND md.read_date = @d",
+            new { mc = mc.Id, d = c.Batch.ReadDate }, ct).ConfigureAwait(false);
+        if (current is null || !string.Equals(current.PayloadHash, c.Hash, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        await InsertImdAsync(s, c.Batch, channel, c.Device?.Id, mc.Id, uom, kind, "DUPLICATE", $"Same content as the current measurement (IMD {current.Id.ToString(CultureInfo.InvariantCulture)}); no new version", c.Hash, c.Now, c.RuleVersion, null, (short)0, ct).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>Marks a landing row as failed (after rollback) or releases it for retry.</summary>
@@ -177,7 +224,12 @@ public sealed class IngestionProcessor(LocalCalendar calendar, string worker)
             "UPDATE hes.read_batch SET status = @st, error_text = @e, processed_at_utc = @now WHERE id = @id AND read_date = @d",
             new { st = status, e = error, now, id = b.Id, d = b.ReadDate }, ct).ConfigureAwait(false);
 
-    private static async Task<ChannelHistory> HistoryAsync(DbSession s, long mcId, DateOnly date, CancellationToken ct)
+    /// <summary>
+    /// History for statistical VEE rules over the 7 previous local days: average interval and daily total from FINAL days,
+    /// plus the typical value per interval position (reference for SPK and for HIST/PROFILE estimation). Positions are counted
+    /// from the start of each local day; positions without data take the average interval.
+    /// </summary>
+    internal static async Task<ChannelHistory> HistoryAsync(DbSession s, long mcId, DateOnly date, LocalCalendar calendar, int minutes, int expectedCount, CancellationToken ct)
     {
         var rows = await s.QueryAsync<HistRow>(
             "SELECT total_value, interval_count, missing_count FROM mdm.measurement_day WHERE mc_id = @mc AND read_date >= @f AND read_date < @d AND status = 'FINAL' AND total_value IS NOT NULL",
@@ -189,7 +241,38 @@ public sealed class IngestionProcessor(LocalCalendar calendar, string worker)
 
         var count = rows.Sum(r => r.IntervalCount - r.MissingCount);
         var total = rows.Sum(r => r.TotalValue ?? 0m);
-        return new ChannelHistory(count > 0 ? total / count : null, total / rows.Count, null);
+        var average = count > 0 ? total / count : (decimal?)null;
+        if (minutes <= 0 || expectedCount <= 0)
+        {
+            return new ChannelHistory(average, total / rows.Count, null);
+        }
+
+        var (from, _) = calendar.DayBoundsUtc(date.AddDays(-7));
+        var (to, _) = calendar.DayBoundsUtc(date);
+        var values = await s.QueryAsync<HistValueRow>(
+            "SELECT interval_start_utc, value FROM mdm.interval_value WHERE mc_id = @mc AND interval_start_utc >= @f AND interval_start_utc < @t AND quality IN ('V', 'E', 'D') AND value IS NOT NULL",
+            new { mc = mcId, f = from, t = to }, ct).ConfigureAwait(false);
+        if (values.Count == 0)
+        {
+            return new ChannelHistory(average, total / rows.Count, null);
+        }
+
+        var sums = new decimal[expectedCount];
+        var counts = new int[expectedCount];
+        var starts = Enumerable.Range(1, 7).Select(k => calendar.DayBoundsUtc(date.AddDays(-k)).Item1).OrderBy(x => x).ToArray();
+        foreach (var v in values)
+        {
+            var dayStart = starts.LastOrDefault(st => st <= v.IntervalStartUtc);
+            var pos = (int)((v.IntervalStartUtc - dayStart).TotalMinutes / minutes);
+            if (pos >= 0 && pos < expectedCount)
+            {
+                sums[pos] += v.Value!.Value;
+                counts[pos]++;
+            }
+        }
+
+        var profile = Enumerable.Range(0, expectedCount).Select(i => counts[i] > 0 ? sums[i] / counts[i] : average ?? 0m).ToList();
+        return new ChannelHistory(average, total / rows.Count, profile);
     }
 
     private static string UomOf(string code, IReadOnlyList<IntervalRow> i, IReadOnlyList<RegisterRow> r)
@@ -460,6 +543,10 @@ public sealed class IngestionProcessor(LocalCalendar calendar, string worker)
     private sealed record InstallRow(long Id, long ServicePointId);
 
     private sealed record HistRow(decimal? TotalValue, short IntervalCount, short MissingCount);
+
+    private sealed record HistValueRow(DateTime IntervalStartUtc, decimal? Value);
+
+    private sealed record CurrentImdRow(long Id, string? PayloadHash);
 
     private sealed record DayRow(long Id, short VersionNo, string Status);
 

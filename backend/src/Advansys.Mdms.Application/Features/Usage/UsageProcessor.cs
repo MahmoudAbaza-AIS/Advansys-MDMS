@@ -197,15 +197,29 @@ public sealed class UsageProcessor(LocalCalendar calendar)
 
         if (status == "CALCULATED" && r.AutoQueue)
         {
-            await QueueAsync(s, txnId, now, ct).ConfigureAwait(false);
-            status = "QUEUED";
+            if (await QueueAsync(s, txnId, now, ct).ConfigureAwait(false) is { } blockedBy)
+            {
+                await s.ExecuteAsync("UPDATE mdm.usage_txn SET status = 'BLOCKED' WHERE id = @id", new { id = txnId }, ct).ConfigureAwait(false);
+                await s.ExecuteAsync(
+                    "INSERT INTO mdm.usage_issue (usage_txn_id, issue_code, message) VALUES (@t, 'DELIVERED', @m)",
+                    new { t = txnId, m = $"Same period already delivered as {blockedBy} (billing.redeliver_corrections = false)" }, ct).ConfigureAwait(false);
+                status = "BLOCKED";
+            }
+            else
+            {
+                status = "QUEUED";
+            }
         }
 
         return status;
     }
 
-    /// <summary>Queues a CALCULATED transaction to the outbox with its payload.</summary>
-    public static async Task QueueAsync(DbSession s, long txnId, DateTime now, CancellationToken ct)
+    /// <summary>
+    /// Queues a CALCULATED transaction to the outbox with its payload. Returns null when queued, or the number of the
+    /// already delivered transaction of the same service point and period when redelivery is blocked
+    /// (<c>billing.redeliver_corrections</c> = false, prototype idempotency rule, PROPOSED Q-06). Nothing is changed when blocked.
+    /// </summary>
+    public static async Task<string?> QueueAsync(DbSession s, long txnId, DateTime now, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(s);
         var t = await s.QuerySingleOrDefaultAsync<PayloadHead>(
@@ -215,6 +229,18 @@ public sealed class UsageProcessor(LocalCalendar calendar)
         if (t.Status != "CALCULATED")
         {
             throw AppException.Conflict("not_eligible", $"Only CALCULATED usage can be queued (status {t.Status}).");
+        }
+
+        var redeliver = await s.ScalarAsync<string?>("SELECT setting_value FROM mdm.app_setting WHERE setting_key = @k", new { k = "billing.redeliver_corrections" }, ct).ConfigureAwait(false);
+        if (!string.Equals(redeliver, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            var delivered = await s.ScalarAsync<string?>(
+                s.Dialect.Page("SELECT o.txn_no FROM mdm.usage_txn o JOIN mdm.usage_txn u ON u.service_point_id = o.service_point_id AND u.period_start = o.period_start AND u.period_end = o.period_end WHERE u.id = @id AND o.id <> @id AND o.status = 'DELIVERED' ORDER BY o.version_no", "x", "n"),
+                new { id = txnId, x = 0, n = 1 }, ct).ConfigureAwait(false);
+            if (delivered is not null)
+            {
+                return delivered;
+            }
         }
 
         var dets = await s.QueryAsync<DetFull>("SELECT determinant_code, uom_code, quantity, tou_period_code FROM mdm.usage_determinant WHERE usage_txn_id = @id ORDER BY sort_no", new { id = txnId }, ct).ConfigureAwait(false);
@@ -236,6 +262,7 @@ public sealed class UsageProcessor(LocalCalendar calendar)
             "INSERT INTO mdm.billing_outbox (usage_txn_id, idempotency_key, payload, status, attempt_count, next_attempt_utc, corr_id, created_at_utc) VALUES (@t, @k, @p, 'PENDING', 0, @now, @corr, @now)",
             new { t = txnId, k = t.IdempotencyKey, p = payload, now, corr = t.CorrId }, ct).ConfigureAwait(false);
         await s.ExecuteAsync("UPDATE mdm.usage_txn SET status = 'QUEUED' WHERE id = @id", new { id = txnId }, ct).ConfigureAwait(false);
+        return null;
     }
 
     private static string? Norm(decimal? q) => q?.ToString("0.######", CultureInfo.InvariantCulture);

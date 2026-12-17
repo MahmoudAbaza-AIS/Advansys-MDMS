@@ -324,9 +324,10 @@ public static class MdmsModel
             .Row(["setting_key"], ("setting_key", "ingest.claim_batch_size"), ("setting_value", "100"), ("value_type", "INT"), ("description", "Landing messages a worker claims per poll (implementation default, adjustable)."))
             .Row(["setting_key"], ("setting_key", "ingest.stale_claim_minutes"), ("setting_value", "10"), ("value_type", "INT"), ("description", "Claims older than this are released for another worker (implementation default, adjustable)."))
             .Row(["setting_key"], ("setting_key", "ingest.max_attempts"), ("setting_value", "5"), ("value_type", "INT"), ("description", "Claims after which a landing message goes to ERROR (implementation default, adjustable)."))
-            .Row(["setting_key"], ("setting_key", "vee.max_estimate_gap"), ("setting_value", "4"), ("value_type", "INT"), ("description", "PROPOSED (Q-07): longest run of missing/invalid intervals estimated automatically; longer runs are held."))
+            .Row(["setting_key"], ("setting_key", "vee.max_estimate_gap"), ("setting_value", "4"), ("value_type", "INT"), ("description", "Informational only, not read by the engine: estimation limits are the MISS rule parameters maxEst and maxInterp of the active rule set (Q-07)."))
             .Row(["setting_key"], ("setting_key", "billing.max_attempts"), ("setting_value", "8"), ("value_type", "INT"), ("description", "Delivery attempts before an outbox row becomes DEAD (implementation default)."))
             .Row(["setting_key"], ("setting_key", "billing.allow_estimated"), ("setting_value", "true"), ("value_type", "BOOL"), ("description", "PROPOSED (Q-06): whether estimated intervals may be billed."))
+            .Row(["setting_key"], ("setting_key", "billing.redeliver_corrections"), ("setting_value", "false"), ("value_type", "BOOL"), ("description", "PROPOSED (Q-06): false = once a period is delivered, a recalculated version of the same service point and period is BLOCKED (prototype idempotency rule); true = deliver it as a correction with its own versioned key."))
             .Row(["setting_key"], ("setting_key", "command.expiry_minutes"), ("setting_value", "60"), ("value_type", "INT"), ("description", "Minutes after which an unapproved or undispatched simulated command expires (implementation default)."));
 
         m.Table("mdm", "retention_policy", A, "Retention and archiving per partitioned table. Destructive retention is disabled by default; periods are undecided (SRS OD-09, Q-05) and left NULL.")
@@ -619,7 +620,7 @@ public static class MdmsModel
             .BigInt("assigned_to_user_id", nullable: true)
             .Int("rule_set_version", nullable: true)
             .Utc("resolved_at_utc", nullable: true)
-            .Code("resolution_code", 20, ["ESTIMATED", "EDITED", "ACCEPTED", "REPROCESSED", "WAIVED", "NO_ACTION"], nullable: true)
+            .Code("resolution_code", 20, ["ESTIMATED", "EDITED", "ACCEPTED", "REPROCESSED", "WAIVED", "NO_ACTION", "REJECTED", "REJECTED_AT_SOURCE"], nullable: true)
             .Text("resolution_note", 1000, nullable: true)
             .Text("corr_id", 40, nullable: true)
             .Audited()
@@ -739,7 +740,7 @@ public static class MdmsModel
             .Code("service_type", 1, ServiceTypes)
             .Date("period_start")
             .Date("period_end", desc: "Inclusive last local day.")
-            .Code("status", 16, ["CALCULATED", "HELD", "QUEUED", "DELIVERED", "FAILED", "SUPERSEDED"], def: "CALCULATED", desc: "HELD = not eligible for billing; reasons in usage_issue.")
+            .Code("status", 16, ["CALCULATED", "HELD", "QUEUED", "DELIVERED", "FAILED", "SUPERSEDED", "BLOCKED"], def: "CALCULATED", desc: "HELD = not eligible for billing; reasons in usage_issue. BLOCKED = the same period was already delivered (billing.redeliver_corrections = false).")
             .Text("idempotency_key", 120, desc: "service point | period start | period end | version; sent to billing.")
             .SmallInt("version_no", def: 1)
             .BigInt("tou_schedule_id", nullable: true)
@@ -776,7 +777,7 @@ public static class MdmsModel
             .Id()
             .BigInt("usage_txn_id")
             .Date("issue_date", nullable: true)
-            .Code("issue_code", 20, ["MISSING", "PENDING", "ESTIMATED", "NO_METER", "NO_DATA"])
+            .Code("issue_code", 20, ["MISSING", "PENDING", "ESTIMATED", "NO_METER", "NO_DATA", "DELIVERED"])
             .Text("message", 300)
             .Fk("usage_txn_id", "mdm.usage_txn")
             .NoAppDelete();
@@ -1034,20 +1035,23 @@ public static class MdmsModel
 
     private static readonly string[] EventCodes = ["POWER_OUT", "POWER_RESTORE", "TAMPER", "COVER_OPEN", "LOW_BATTERY", "REVERSE_FLOW", "LEAK", "MAGNETIC", "CLOCK_SYNC", "RELAY_CHANGE"];
 
-    /// <summary>Gets the PROPOSED initial VEE rules (Q-07): codes and checks from the User Guide (secondary), order and parameters chosen by this build.</summary>
+    /// <summary>
+    /// Gets the PROPOSED initial VEE rules (Q-07). Codes, order, severities, locks and parameters follow the functional
+    /// reference prototype <c>/index.html</c> (RULES0); thresholds remain proposals until the owner confirms them.
+    /// </summary>
     public static IReadOnlyList<(string Code, string Name, string Description, int Seq, string Kind, string Severity, bool Locked, bool Stops, string Params)> VeeRules { get; } =
     [
-        ("DEV", "Device and channel known", "The meter and channel exist in MDMS.", 10, "A", "ERROR", true, true, "{}"),
-        ("INST", "Installed on the day", "The meter was installed at a service point on the local day.", 20, "A", "ERROR", true, true, "{}"),
-        ("UOM", "Unit matches channel", "The unit of measure matches the channel definition.", 30, "A", "ERROR", true, true, "{}"),
-        ("CNT", "Interval count", "The number of intervals matches the local day length (92/96/100 quarter-hours).", 40, "I", "ERROR", true, true, "{}"),
-        ("NEG", "No negative values", "Negative interval values are invalid.", 50, "I", "WARNING", false, false, "{}"),
-        ("SPK", "Spike", "An interval above factor x the recent average interval is invalid.", 60, "I", "WARNING", false, false, "{\"factor\": 10, \"minAverage\": 0.01, \"historyDays\": 7}"),
-        ("MISS", "Missing intervals", "Missing or invalid intervals are estimated when the longest gap is short, otherwise the day is held.", 70, "I", "ERROR", false, false, "{\"maxEstimateGap\": 4}"),
-        ("ZERO", "Zero day", "Zero consumption for the whole day.", 80, "I", "WARNING", false, false, "{}"),
-        ("HILO", "High/low daily total", "Daily total far above or below the recent daily average.", 90, "I", "WARNING", false, false, "{\"highFactor\": 5, \"lowFactor\": 0.1, \"historyDays\": 7}"),
-        ("REG", "Register not decreasing", "The register did not go backwards; a dial rollover is recognised.", 100, "S", "ERROR", false, false, "{\"rolloverMargin\": 0.1}"),
-        ("SUM", "Register vs intervals", "The register advance matches the interval sum within a tolerance.", 110, "A", "WARNING", false, false, "{\"tolerancePct\": 2, \"toleranceAbs\": 0.01}"),
+        ("DEV", "Device and channel lookup", "Incoming data must match a known meter and a measuring component of its configuration.", 10, "A", "ERROR", true, true, "{}"),
+        ("INST", "Active installation on measurement date", "The meter must be installed at a service point on the measurement date (effective dating).", 20, "A", "ERROR", true, true, "{}"),
+        ("UOM", "Unit of measure match", "The received unit must equal the channel unit.", 30, "A", "ERROR", false, true, "{}"),
+        ("CNT", "Interval count", "An interval day must hold the expected number of intervals for the local day (92/96/100 quarter-hours).", 40, "I", "ERROR", false, true, "{}"),
+        ("NEG", "Negative values", "Negative interval consumption is invalid and is passed to estimation.", 50, "I", "WARNING", false, false, "{}"),
+        ("SPK", "Spike check", "An interval above factor x the 7-day reference for the same interval is invalid.", 60, "I", "WARNING", false, false, "{\"factor\": 8, \"historyDays\": 7}"),
+        ("MISS", "Missing / invalid interval estimation", "Estimate missing or invalidated intervals up to a limit; above the limit the day is held for review.", 70, "I", "ERROR", false, false, "{\"maxEst\": 8, \"method\": \"INTERP\", \"maxInterp\": 4, \"warnOnEst\": 0}"),
+        ("ZERO", "Zero consumption day", "A whole day of zero consumption on an installed meter.", 80, "I", "WARNING", false, false, "{}"),
+        ("HILO", "High / low daily consumption", "Daily total compared with the 7-day average.", 90, "I", "WARNING", false, false, "{\"hi\": 4, \"lo\": 0.15, \"historyDays\": 7}"),
+        ("REG", "Register decrease / rollover", "A register reading below the previous one is an error unless it is a dial rollover.", 100, "S", "ERROR", false, false, "{\"rollPct\": 90}"),
+        ("SUM", "Interval vs register consistency", "The register advance must match the sum of the day's intervals within tolerance.", 110, "S", "WARNING", false, false, "{\"tol\": 10}"),
     ];
 
     /// <summary>Gets the six SRS roles (codes and names from the User Guide section 1.5).</summary>

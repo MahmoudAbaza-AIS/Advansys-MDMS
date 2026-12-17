@@ -1,16 +1,52 @@
 # Status
 
-Last updated: 2026-12-13 (frontend session). Current milestone: **M1 still in progress**; **M4a frontend first increment started** (mock UI).
+Last updated: 2026-12-17 (Phase C group 3 — Measurement data). Revision `0b55cf6` plus uncommitted work.
+
+Every host exists and passes its automated tests. The frontend now runs on the real API for 12 of 19 module
+screens (Overview, Master data, Measurement data); the Downstream and Administration groups still read fixtures.
+**Delivery (Compose stack, CI, ZIP, Word set) has not started.** Scoring: [gap-matrix.md](gap-matrix.md)
+(9 MET · 18 PARTIAL · 5 NOT MET of 32) and the [UI parity matrix](../frontend/ui-parity-matrix.md).
+
+Evidence for this session:
+- [baseline-2026-12-16.md](evidence/baseline-2026-12-16.md) (Phase A)
+- [phase-b-2026-12-16.md](evidence/phase-b-2026-12-16.md) (Phase B: VEE aligned with `/index.html`; live end-to-end run with 1,805 deliveries acknowledged)
+- [phase-c1-overview-2026-12-16.md](evidence/phase-c1-overview-2026-12-16.md) (live 25/25)
+- [phase-c2-masterdata-2026-12-17.md](evidence/phase-c2-masterdata-2026-12-17.md) (live 26/26)
+- [phase-c3-measurement-2026-12-17.md](evidence/phase-c3-measurement-2026-12-17.md) (live 33/33; Vitest 159/159; Integration 21/21; simulator 50/50; Database 37/37)
 
 ## Milestone overview
 
-| Milestone | Scope (brief §3) | Status |
-|---|---|---|
-| M1 Architecture and database | Scaffold, ADRs, traceability, logical model, generated DDL, data dictionary, ERD, C4, seed, partitions, grants, reproducible init, Advansys.Data + PostgreSQL path | **IN PROGRESS** — M1a done (see below); M1b next |
-| M2 HES simulator | Service, CLI/API, Vue control page, ten defects, late/backfill/corrections, events, commissioning, simulated commands | NOT STARTED (host scaffold only) |
-| M3 Backend, worker, integrations | Thin vertical slice, then full scope | NOT STARTED (host scaffolds only) |
-| M4 Frontend | Role-based workflows, six locales, RTL | **IN PROGRESS** — M4a shell/dashboard/ingestion mock (see docs/frontend/) |
-| M5 Deployment, docs, packaging | Compose, IIS/Windows service, CI, Word deliverables, release ZIP | NOT STARTED (db Compose service only) |
+| Milestone | Status | Evidence (2026-12-17) | Main gaps |
+|---|---|---|---|
+| M1 Architecture and database | **PARTIAL — nearly complete** | 55 tables (8 `hes` + 47 `mdm`), model `0.2.0-m1b`, 4 generators, `dbtool`; Database tests 37/37, `dbtool check` PASS | Archive job (Q-05 keeps retention off); C4 levels 3–4; sequence diagrams |
+| M2 HES simulator | **PARTIAL — code complete** | Service + API + CLI + 10 defect types + events + back-fill + commissioning + commands + manual inject / compose (Q-17); tests 50/50; live runs in Phase B and C1–C3 | Control-UI build not part of `dotnet publish` |
+| M3 Backend, worker, integrations | **PARTIAL — code complete** | API endpoints extended in C1–C3 (search, IMD detail, accept / reject, assignees, today); worker loops, mock billing; Integration 21/21; Domain 61/61 (VEE engine); live end-to-end run (Phase B) | UsageCalculator / AuditHash unit tests; sizing / load (decision 12); upgrade path for existing databases (Q-21) |
+| M4 Frontend | **PARTIAL — groups 1–3 of 5 done** | Advansys theme (WCAG AA checks), 6 locales, dialogs, typed API; Vitest 159/159, typecheck / lint / build PASS; live checks 25/25, 26/26, 33/33 | Groups 4 (Downstream) and 5 (Administration); Playwright BLOCKED (browser install approval) |
+| M5 Deployment, docs, packaging | **NOT STARTED** | — | Full Compose, IIS guide, CI, configuration reference, Word set, release ZIP |
+
+## Known gaps (2026-12-16)
+
+- Frontend: see [ui-parity-matrix.md](../frontend/ui-parity-matrix.md). This covers screens on fixtures, the
+  missing backend endpoints (search, IMD detail, measurement reject/accept, estimation method, business date),
+  theme and i18n.
+- VEE engine (`backend/src/Advansys.Mdms.Domain/Vee`), Estimator, UsageCalculator, AuditHash and the mediator
+  have no unit tests.
+- No archive/retention job (retention disabled by design until Q-05).
+- SQL Server and ODBC paths not run this session; Oracle cannot run under the open-source-only policy.
+- Compose = PostgreSQL only; no host Dockerfiles; no IIS/Windows-service guide; no `.github/workflows`.
+- `docs/technical/configuration-reference.md` missing (cited by code); technology inventory stale.
+- Word deliverables are not in git (prior-delivery copies only in confidential `reference/`).
+
+## Next actions
+
+1. Phase C group 4 (Downstream: usage and billing, interfaces, reports, billing delivery) and group 5 (Administration).
+2. Phase D: Compose stack, IIS guide, CI, configuration reference, technology inventory, C4 / sequences.
+3. Phase E: Word set, publish document, release ZIP, clean-extract test.
+4. Decisions waiting on the SA: manager name and Word template path (Q-02); Playwright browser install; deleting the local test databases; Q-21 (schema upgrade of existing databases).
+
+---
+
+*History below this line is kept as recorded at the time and is superseded by the sections above.*
 
 ## M1a — delivered in session 1
 
@@ -57,24 +93,8 @@ cannot read `mdm.account` or `hes.*` and sees NULL personal data through `mdm.v_
 `mdm.interval_value`, change `mdm.schema_version` or create tables. Concurrent claims: two app sessions with open
 transactions claimed 12 + 12 of 30 rows with no overlap and no blocking (`SKIP LOCKED`).
 
-## Known gaps (M1 not complete)
-
-- Model lacks VEE rule sets/rules/exceptions/history, device events, remote commands, usage/billing/outbox, interface log, imports, migration batches, job runs, refresh tokens, TOU schedules and the hash-chained audit log.
-- No archive/retention job yet (retention is disabled and has no periods, by design until Q-05).
-- SQL Server scripts pass a smoke test (2022 only); there is no C# SQL Server provider module yet. Oracle scripts have **not been executed**. Generation is not evidence of parity.
-- C4 diagrams are initial (levels 1–2 only).
-- Hosts (API, worker, mock billing, simulator) are scaffolds with a liveness endpoint only.
-- No CI workflow yet. Frontend M4a mock UI exists under `frontend/` (dashboard + ingestion); real API wiring blocked on M3.
-- Frontend docs: `docs/frontend/requirements-traceability.md`, `api-contract-gaps.md`, `implementation-status.md`.
-
-0. **Audit 2026-12-13 corrections** ([audit-2026-12-13.md](audit-2026-12-13.md) §4): root README (all six folders, frontend), technology inventory (npm, SQL Server image, floating tags), milestone exit-criteria document, Q-15.
-1. **M1b — complete the model**: add the remaining tables (VEE, exceptions, events/commands incl. four-eyes CHECK, usage/billing outbox, interfaces/imports/jobs, refresh tokens, TOU, audit log with append-only trigger + hash chain), regenerate, extend verifier and integration tests.
-2. **SQL Server provider module** (`Advansys.Data.SqlServer`): dialect, `READPAST`/`UPDLOCK` claims, `SqlBulkCopy`, plus a `dbtool init/verify` path; port the PostgreSQL integration tests to SQL Server (Testcontainers.MsSql, same EULA approval).
-3. Retention/archive design: archive-before-drop procedure that records success in a table before any drop; keep disabled by default.
-4. C4 levels 3–4 and sequence diagrams; ADRs for audit chain and outbox.
-5. Then M2 (simulator) per the brief.
-
 ## Local environment notes
+- 2026-12-16: container `mdms-db` was **not running** at the start of Phase A, and four MDMS host processes from 2026-12-13 were still running; those processes were stopped. The Docker volume was not touched.
 
 - Container `mdms-mssql-smoke` (SQL Server 2022 Developer, 127.0.0.1:51433, SA password not stored in the repo) holds smoke databases `mdms_smoke1..3`; disposable, not deleted. Stop with `docker stop mdms-mssql-smoke`.
 - Dev database container `mdms-db` (port 55432) holds databases `mdms`, `mdms_r2`, `mdms_r3` from session 1 installs. They are disposable but were **not** deleted (deleting data needs approval). To remove: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env down -v` (destroys the volume).

@@ -1,422 +1,233 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
+import { useSessionStore } from '@/features/auth/stores/session';
+import FeedPanel from '@/features/hes-feed/FeedPanel.vue';
+import { getApi, getSimApi } from '@/shared/api/createApi';
+import { ApiError } from '@/shared/api/errors';
+import { DEFECT_TYPES, type InjectResult } from '@/shared/api/types';
+import { can } from '@/shared/auth/capabilities';
+import AsyncState from '@/shared/components/AsyncState.vue';
+import ListPager from '@/shared/components/ListPager.vue';
 import PageHeader from '@/shared/components/PageHeader.vue';
-import StatusChip from '@/shared/components/StatusChip.vue';
-import {
-  BUSINESS_DATE,
-  DEFECT_TYPES,
-  imdRows,
-  inboundMessages,
-} from '@/shared/static/fixtures';
+import { useAsync, usePolling } from '@/shared/composables/useAsync';
+import { usePagedList } from '@/shared/composables/usePagedList';
+import { useDialogs } from '@/shared/dialogs/dialogs';
+import { addDays, formatDate, formatInstant, formatNumber, todayIn } from '@/shared/formatting/format';
+import { statusTone } from '@/shared/quality';
+import { useNotify } from '@/shared/ui/notify';
+import { composeDraft, csvTemplate, jsonTemplate, parseUpload } from '../composeDraft';
 
-type IngTab = 'feed' | 'upload' | 'compose' | 'imd';
-
+/** Prototype Ingestion (index.html 679-715): live feed, upload file, compose message, initial measurement data. */
+type Tab = 'live' | 'upload' | 'compose' | 'imd';
+const TABS: Tab[] = ['live', 'upload', 'compose', 'imd'];
+const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
+const session = useSessionStore();
+const dialogs = useDialogs();
+const notify = useNotify();
+const api = getApi();
+const sim = getSimApi();
+const tab = ref<Tab>(TABS.includes(route.query.tab as Tab) ? (route.query.tab as Tab) : 'live');
+watch(tab, (v) => void router.replace({ query: { ...route.query, tab: v } }));
+const yesterday = addDays(todayIn(session.timeZone), -1);
+const canReprocess = computed(() => can(session.permissions, 'ing.reprocess'));
 
-const tabs: { id: IngTab; label: string }[] = [
-  { id: 'feed', label: 'Live feed' },
-  { id: 'upload', label: 'Upload file' },
-  { id: 'compose', label: 'Compose message' },
-  { id: 'imd', label: 'Initial measurement data' },
-];
+// ---- live feed ----
+const today = useAsync((s) => api.ingestionToday(s));
+const log = useAsync((s) => api.listInterfaceMessages({ size: 40 }, s));
+usePolling(() => tab.value === 'live' && (today.load(), log.load()), 10_000);
+const count = (o: string) => today.data.value?.outcomes.find((x) => x.status === o)?.count ?? 0;
 
-const tab = computed<IngTab>(() => {
-  const q = typeof route.query.tab === 'string' ? route.query.tab : 'feed';
-  return tabs.some((t) => t.id === q) ? (q as IngTab) : 'feed';
-});
-
-function setTab(id: IngTab): void {
-  void router.replace({ query: { ...route.query, tab: id === 'feed' ? undefined : id } });
-}
-
-const feedOn = ref(false);
-const feedRate = ref(2);
-const defectPct = ref(15);
-const defectOn = ref<Record<string, boolean>>({
-  miss: true,
-  spike: true,
-  neg: false,
-  zero: false,
-  uom: false,
-  dup: true,
-  fmt: false,
-  unk: true,
-  regdec: false,
-  sum: false,
-});
-
-const d1 = computed(() => {
-  const d = new Date(`${BUSINESS_DATE}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
-});
-
-const todayMsgs = computed(() =>
-  inboundMessages.filter((m) => m.ts.slice(0, 10) === BUSINESS_DATE),
-);
-const cntOutcome = (o: string) => todayMsgs.value.filter((m) => m.outcome === o).length;
-const imdErrorCount = computed(() => imdRows.filter((m) => m.st === 'Error').length);
-
-const imdQ = ref('');
-const imdSt = ref('');
-const imdSrc = ref('');
-const filteredImd = computed(() => {
-  let a = [...imdRows];
-  if (imdSt.value) a = a.filter((m) => m.st === imdSt.value);
-  if (imdSrc.value) a = a.filter((m) => m.src === imdSrc.value);
-  if (imdQ.value) {
-    const q = imdQ.value.toLowerCase();
-    a = a.filter((m) =>
-      `${m.id} ${m.meter} ${m.channel} ${m.detail}`.toLowerCase().includes(q),
-    );
-  }
-  return a;
-});
-const imdCnt = (s: string) => imdRows.filter((m) => m.st === s).length;
-
+// ---- upload ----
 const uploadText = ref('');
-const uploadResult = ref<{ status: string; message: string } | null>(null);
-const composeDev = ref('EM100002');
-const composeDate = ref(d1.value);
-const composeNote = ref('');
-
-function loadTemplate(kind: 'csv' | 'json'): void {
-  if (kind === 'csv') {
-    uploadText.value = `msg_id,meter_id,date,channel,uom,reading,values
-UP-SAMPLE-1,EM100001,${d1.value},KWH15,kWh,,0.12;0.11;0.13;… (96 values)
-UP-SAMPLE-1,EM100001,${d1.value},KWH,kWh,12345.6,`;
-  } else {
-    uploadText.value = JSON.stringify(
-      {
-        msgId: 'UP-SAMPLE-1',
-        meterId: 'EM100001',
-        date: d1.value,
-        channels: [
-          { code: 'KWH15', uom: 'kWh', values: [0.12, 0.11, 0.13] },
-          { code: 'KWH', uom: 'kWh', reading: 12345.6 },
-        ],
-      },
-      null,
-      2,
-    );
+const uploadResults = shallowRef<InjectResult[] | null>(null);
+async function pickFile(e: Event): Promise<void> {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (f) uploadText.value = await f.text();
+}
+async function processUpload(): Promise<void> {
+  try {
+    const msgs = parseUpload(uploadText.value);
+    uploadResults.value = await sim.inject(msgs);
+    notify.info(`${uploadResults.value.filter((r) => r.outcome === 'Sent').length} / ${uploadResults.value.length}`);
+  } catch (e) {
+    if (!(e instanceof ApiError)) notify.warn(t('ing.upload.parseError', { error: e instanceof Error ? e.message : String(e) }));
+    else notify.error(e);
   }
 }
-
-function processUpload(): void {
-  uploadResult.value = uploadText.value.trim()
-    ? {
-        status: 'Accepted',
-        message: 'Static preview — file would create IMD rows when the API is wired.',
-      }
-    : { status: 'Rejected', message: 'Paste or load a sample first.' };
+function template(kind: 'csv' | 'json'): void {
+  uploadText.value = kind === 'csv' ? csvTemplate('EM100001', yesterday) : jsonTemplate('EM100001', yesterday);
 }
 
-function processCompose(): void {
-  composeNote.value = `Queued static message for ${composeDev.value} @ ${composeDate.value}.`;
+// ---- compose ----
+const composeMeter = ref('EM100001');
+const composeDate = ref(yesterday);
+const composeDefect = ref('none');
+const composeJson = ref('');
+const composeResult = shallowRef<InjectResult | null>(null);
+onMounted(() => {
+  if (composeDraft.value) {
+    composeJson.value = JSON.stringify(composeDraft.value, null, 2);
+    composeDraft.value = null;
+  }
+});
+async function generate(): Promise<void> {
+  try {
+    const r = await sim.compose(composeMeter.value.trim(), composeDate.value, composeDefect.value === 'none' ? null : composeDefect.value);
+    composeJson.value = JSON.stringify(r.message, null, 2);
+    composeResult.value = null;
+  } catch (e) {
+    notify.error(e);
+  }
+}
+async function sendComposed(): Promise<void> {
+  let msg: unknown;
+  try {
+    msg = JSON.parse(composeJson.value);
+  } catch {
+    notify.warn(t('ing.compose.invalidJson'));
+    return;
+  }
+  try {
+    composeResult.value = (await sim.inject([msg]))[0] ?? null;
+  } catch (e) {
+    notify.error(e);
+  }
+}
+async function copy(): Promise<void> {
+  await navigator.clipboard?.writeText(composeJson.value);
+  notify.ok(t('common.copied'));
+}
+
+// ---- IMD ----
+const imd = usePagedList((q, s) => api.listImd(q, s), { q: '', status: '' });
+const STATUSES = ['VALID', 'HELD', 'FAILED', 'DUPLICATE', 'RECEIVED'];
+const statusCounts = useAsync(async (s) => Object.fromEntries(await Promise.all(STATUSES.map(async (st) => [st, (await api.listImd({ status: st, size: 1 }, s)).total] as const))));
+watch(() => dialogs.stack.length, (n) => n === 0 && tab.value === 'imd' && (imd.load(), statusCounts.load()));
+async function reprocessAll(): Promise<void> {
+  try {
+    const keys = await api.imdInError(null);
+    if (!keys.length) return notify.info(t('ing.imd.none'));
+    notify.ok(t('ing.imd.reprocessed', { n: await api.reprocess(keys, 'Reprocess all in error') }));
+    await Promise.all([imd.load(), statusCounts.load(), today.load()]);
+  } catch (e) {
+    notify.error(e);
+  }
 }
 </script>
 
 <template>
-  <PageHeader
-    title="Measurement ingestion"
-    context="Messages from the approved meter data source land here as initial measurement data (IMD) and pass through VEE. Malformed payloads are rejected, repeated message IDs are ignored."
-    :reqs="['FR-MEAS-001', 'FR-MEAS-002', 'FR-MEAS-005', 'FR-MEAS-006', 'FR-MEAS-007']"
-  />
-
+  <PageHeader :title="t('ing.title')" :context="t('ing.subtitle')" />
   <div class="tabs" role="tablist">
-    <button
-      v-for="t in tabs"
-      :key="t.id"
-      type="button"
-      role="tab"
-      :class="{ on: tab === t.id }"
-      :aria-selected="tab === t.id"
-      @click="setTab(t.id)"
-    >
-      {{ t.label }}
-    </button>
+    <button v-for="x in TABS" :key="x" type="button" role="tab" :aria-selected="tab === x" :class="{ on: tab === x }" :data-testid="`tab-${x}`" @click="tab = x">{{ t(`ing.tabs.${x}`) }}</button>
   </div>
 
   <!-- Live feed -->
-  <template v-if="tab === 'feed'">
-    <div class="grid g2">
-      <div class="card">
-        <h3>
-          Meter data feed
-          <StatusChip :status="feedOn ? 'Running' : 'Stopped'" />
-        </h3>
-        <p class="sm mut" style="margin: 0 0 10px">
-          Simulates the approved meter data source sending each meter's day of data for
-          {{ d1 }}. <b>42</b> installed meters have not reported yet. The HES itself is out of
-          scope; only its output is simulated.
-        </p>
-        <div class="row" style="margin-bottom: 10px">
-          <button type="button" class="btn" :class="{ pri: !feedOn }" @click="feedOn = !feedOn">
-            {{ feedOn ? 'Stop feed' : 'Start feed' }}
-          </button>
-          <label class="fld" style="flex-direction: row; align-items: center; gap: 6px">
-            Rate
-            <select v-model.number="feedRate">
-              <option v-for="v in [0.5, 1, 2, 5, 10]" :key="v" :value="v">{{ v }} msg/s</option>
-            </select>
-          </label>
-          <button type="button" class="btn">Send 20 now</button>
-          <button type="button" class="btn">Collect all D-1</button>
-        </div>
-        <label class="fld" style="margin-bottom: 6px">
-          Defect injection: <b style="color: var(--ink)">{{ defectPct }}%</b> of messages
-          <input
-            v-model.number="defectPct"
-            type="range"
-            min="0"
-            max="100"
-            step="5"
-            style="height: auto; padding: 0"
-          />
-        </label>
-        <div class="row sm">
-          <label v-for="d in DEFECT_TYPES" :key="d.key" class="nw">
-            <input v-model="defectOn[d.key]" type="checkbox" />
-            {{ d.label }}
-          </label>
-        </div>
-        <h3 style="font-size: 16px; margin: 14px 0 4px">Latest messages</h3>
-        <div class="stream">
-          <div v-for="m in inboundMessages.slice(0, 10)" :key="m.id">
-            <span class="mono mut">{{ m.ts.slice(11) }}</span>
-            <StatusChip :status="m.outcome === 'Accepted' ? m.res || 'Accepted' : m.outcome" />
-            <span>
-              {{ m.meter || '—' }} ·
-              <span class="mut">{{ m.err || `channel(s) · ${m.if}` }}</span>
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>Today's inbound messages</h3>
-        <div class="grid g4" style="margin-bottom: 12px">
-          <div class="kpi ok">
-            <div class="l">Accepted</div>
-            <div class="v">{{ cntOutcome('Accepted') }}</div>
-          </div>
-          <div class="kpi r">
-            <div class="l">Rejected</div>
-            <div class="v">{{ cntOutcome('Rejected') }}</div>
-          </div>
-          <div class="kpi">
-            <div class="l">Duplicate</div>
-            <div class="v">{{ cntOutcome('Duplicate') }}</div>
-          </div>
-          <div class="kpi">
-            <div class="l">IMD in error</div>
-            <div class="v">{{ imdErrorCount }}</div>
-          </div>
-        </div>
-        <p class="sm mut">
-          Message rules: every message needs msgId, meterId, a valid date not after the business
-          date, and channels with a code, unit and values or a reading. A repeated msgId is a
-          duplicate. Same content under a new msgId creates no new measurement; different content
-          for the same meter-day creates a new version and keeps the old one in history.
-        </p>
-      </div>
+  <section v-if="tab === 'live'" class="grid" data-testid="ing-live">
+    <div class="grid g4">
+      <div class="kpi ok"><div class="l">{{ t('ing.today.ACCEPTED') }}</div><div class="v">{{ formatNumber(count('ACCEPTED'), locale) }}</div></div>
+      <div class="kpi r"><div class="l">{{ t('ing.today.REJECTED') }}</div><div class="v">{{ formatNumber(count('REJECTED'), locale) }}</div></div>
+      <div class="kpi"><div class="l">{{ t('ing.today.DUPLICATE') }}</div><div class="v">{{ formatNumber(count('DUPLICATE'), locale) }}</div></div>
+      <div class="kpi r"><div class="l">{{ t('ing.today.inError') }}</div><div class="v">{{ formatNumber(today.data.value?.imdInError ?? 0, locale) }}</div></div>
     </div>
-
-    <h3 style="font-size: 18px; margin: 18px 0 8px">Message log</h3>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Time</th>
-            <th>Interface</th>
-            <th>Message ID</th>
-            <th>Meter</th>
-            <th>Date</th>
-            <th>Outcome</th>
-            <th>Detail</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="m in inboundMessages" :key="m.id" class="click">
-            <td class="mono nw">{{ m.ts.slice(11) }}</td>
-            <td class="mono">{{ m.if }}</td>
-            <td class="mono sm">{{ m.msg }}</td>
-            <td class="nw">{{ m.meter || '—' }}</td>
-            <td class="nw">{{ m.date }}</td>
-            <td><StatusChip :status="m.outcome" /></td>
-            <td class="sm">{{ m.err || (m.res ? `VEE: ${m.res}` : '') }}</td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="grid gw" style="align-items: start">
+      <div class="card scroll">
+        <h3>{{ t('ing.log') }}</h3>
+        <table class="sm">
+          <thead><tr><th>{{ t('ing.columns.time') }}</th><th>{{ t('ing.columns.interface') }}</th><th>{{ t('ing.columns.message') }}</th><th>{{ t('ing.columns.outcome') }}</th><th>{{ t('ing.columns.error') }}</th></tr></thead>
+          <tbody>
+            <tr v-for="m in log.data.value?.items ?? []" :key="m.id" class="click" tabindex="0" @click="m.messageRef && dialogs.open('message', m.messageRef, m.messageRef)">
+              <td>{{ formatInstant(m.createdAtUtc, locale, session.timeZone) }}</td><td>{{ m.interfaceCode }}</td><td class="mono"><bdi>{{ m.messageRef }}</bdi></td>
+              <td><span class="chip" :class="statusTone(m.outcome)">{{ t(`statusLabel.${m.outcome}`, m.outcome) }}</span></td><td>{{ m.errorText ?? '' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <FeedPanel :show-messages="false" />
     </div>
-  </template>
+  </section>
 
   <!-- Upload -->
-  <template v-else-if="tab === 'upload'">
-    <div class="grid g2">
-      <div class="card">
-        <h3>Upload readings file</h3>
-        <p class="sm mut" style="margin-top: 0">
-          CSV or JSON. Each row or object is one channel of one meter-day; rows with the same
-          msg_id form one message. Choose a file or paste its text below.
-        </p>
-        <input
-          type="file"
-          accept=".csv,.json,.txt"
-          style="margin-bottom: 10px"
-          @change="
-            ($event.target as HTMLInputElement).files?.[0]?.text().then((t) => (uploadText = t))
-          "
-        />
-        <label class="fld">
-          File content
-          <textarea v-model="uploadText" rows="10" placeholder="Paste CSV or JSON here" />
-        </label>
-        <div class="row" style="margin-top: 10px">
-          <button type="button" class="btn pri" @click="processUpload">Process file</button>
-          <span class="sm mut">Processed with source "File upload".</span>
-        </div>
-        <div v-if="uploadResult" class="row" style="margin-top: 10px; gap: 8px; align-items: center">
-          <StatusChip :status="uploadResult.status" />
-          <span class="sm">{{ uploadResult.message }}</span>
-        </div>
-      </div>
-      <div class="card">
-        <h3>Templates</h3>
-        <p class="sm mut" style="margin-top: 0">
-          Sample files for two real meters of this simulator, D-1. Load one into the box, change
-          values, process it.
-        </p>
-        <div class="row" style="margin-bottom: 12px">
-          <button type="button" class="btn" @click="loadTemplate('csv')">Load CSV sample</button>
-          <button type="button" class="btn" @click="loadTemplate('json')">Load JSON sample</button>
-        </div>
-        <h3 style="font-size: 16px">CSV columns</h3>
-        <pre class="mono note" style="white-space: pre-wrap">msg_id,meter_id,date,channel,uom,reading,values
-values = interval values separated by ";" (96 for 15-min, 24 for hourly)
-reading = register value (leave values empty)</pre>
-        <h3 style="font-size: 16px">JSON message</h3>
-        <pre class="mono note" style="white-space: pre-wrap">{
-  "msgId": "…",
-  "meterId": "EM100001",
-  "date": "YYYY-MM-DD",
-  "channels": [
-    { "code": "KWH15", "uom": "kWh", "values": […96] },
-    { "code": "REGKWH", "uom": "kWh", "reading": 12345.6 }
-  ]
-}</pre>
-      </div>
+  <section v-else-if="tab === 'upload'" class="card" data-testid="ing-upload">
+    <p class="sm mut">{{ t('ing.upload.hint') }}</p>
+    <p v-if="!sim.enabled" class="bad-t sm">{{ t('ing.upload.noSim') }}</p>
+    <div class="row wrap" style="gap: 8px; margin-bottom: 8px">
+      <label class="fld">{{ t('ing.upload.file') }}<input type="file" accept=".csv,.json,.txt" @change="pickFile" /></label>
+      <button type="button" class="btn sm" @click="template('csv')">{{ t('ing.upload.templateCsv') }}</button>
+      <button type="button" class="btn sm" @click="template('json')">{{ t('ing.upload.templateJson') }}</button>
     </div>
-  </template>
-
-  <!-- Compose -->
-  <template v-else-if="tab === 'compose'">
-    <div class="grid g2">
-      <div class="card">
-        <h3>Compose a test message</h3>
-        <form class="fgrid" @submit.prevent="processCompose">
-          <label class="fld">
-            Meter
-            <input v-model="composeDev" list="dl-dev" />
-          </label>
-          <label class="fld">
-            Measurement date
-            <input v-model="composeDate" type="date" />
-          </label>
-          <label class="fld full">
-            Channels
-            <select>
-              <option>Primary interval + register (default)</option>
-              <option>Interval only</option>
-              <option>Register only</option>
-            </select>
-          </label>
-          <div class="row full" style="margin-top: 10px">
-            <button type="submit" class="btn pri">Generate &amp; process</button>
-            <span v-if="composeNote" class="sm mut">{{ composeNote }}</span>
-          </div>
-        </form>
-        <datalist id="dl-dev">
-          <option value="EM100001" />
-          <option value="EM100002" />
-          <option value="WM200001" />
-        </datalist>
-      </div>
-      <div class="card">
-        <h3>What this does</h3>
-        <p class="sm mut" style="margin-top: 0">
-          Builds one IF-style message for the selected meter-day, applies the same validation and
-          VEE path as the live feed, and records the outcome in the message log and IMD list.
-        </p>
-        <p class="sm">
-          Business date <b>{{ BUSINESS_DATE }}</b> · default D-1 <b>{{ d1 }}</b>
-        </p>
-      </div>
-    </div>
-  </template>
-
-  <!-- IMD -->
-  <template v-else>
-    <div class="row" style="margin-bottom: 10px">
-      <template v-for="s in ['Final', 'Held', 'Error', 'Duplicate', 'Rejected']" :key="s">
-        <StatusChip :status="s" />
-        <span class="sm" style="margin-right: 10px">{{ imdCnt(s) }}</span>
-      </template>
-    </div>
-    <div class="filters">
-      <input
-        v-model="imdQ"
-        type="search"
-        placeholder="IMD ID, meter, message ID, correlation ID"
-      />
-      <select v-model="imdSt" aria-label="Status">
-        <option value="">All statuses</option>
-        <option value="Final">Final</option>
-        <option value="Held">Held</option>
-        <option value="Error">Error</option>
-        <option value="Duplicate">Duplicate</option>
-        <option value="Rejected">Rejected</option>
-      </select>
-      <select v-model="imdSrc" aria-label="Source">
-        <option value="">All sources</option>
-        <option value="IF">Interface feed</option>
-        <option value="UPLOAD">File upload</option>
-        <option value="MANUAL">Manual message</option>
-      </select>
-      <button type="button" class="btn">Reprocess all in error</button>
-    </div>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>IMD</th>
-            <th>Received</th>
-            <th>Source</th>
-            <th>Meter</th>
-            <th>Channel</th>
-            <th>Date</th>
-            <th>Status</th>
-            <th>Detail</th>
-          </tr>
-        </thead>
+    <label class="fld full">{{ t('ing.upload.paste') }}<textarea v-model="uploadText" rows="8" class="mono" data-testid="upload-text" /></label>
+    <button type="button" class="btn pri" :disabled="!uploadText.trim() || !sim.enabled" data-testid="upload-process" @click="processUpload">{{ t('ing.upload.process') }}</button>
+    <template v-if="uploadResults">
+      <h3 style="margin-top: 14px">{{ t('ing.upload.result') }}</h3>
+      <table class="sm" data-testid="upload-results">
         <tbody>
-          <tr v-for="m in filteredImd" :key="m.id" class="click">
-            <td class="mono nw">{{ m.id }}</td>
-            <td class="mono nw sm">{{ m.rcv.slice(5) }}</td>
-            <td class="sm">{{ m.srcLabel }}</td>
-            <td class="nw">{{ m.meter }}</td>
-            <td class="mono">{{ m.channel }}</td>
-            <td class="nw">{{ m.date }}</td>
-            <td><StatusChip :status="m.st" /></td>
-            <td class="sm">{{ m.detail }}</td>
-          </tr>
-          <tr v-if="!filteredImd.length">
-            <td colspan="8" class="empty">No IMD records match.</td>
+          <tr v-for="r in uploadResults" :key="r.index">
+            <td>{{ r.index }}</td><td class="mono">{{ r.msgId ?? '' }}</td>
+            <td><span class="chip" :class="r.outcome === 'Sent' ? 'ok' : 'bad'">{{ r.outcome === 'Sent' ? t('statusLabel.SENT') : t('statusLabel.REJECTED') }}</span></td>
+            <td>{{ r.errors.join('; ') }}</td>
           </tr>
         </tbody>
       </table>
+    </template>
+  </section>
+
+  <!-- Compose -->
+  <section v-else-if="tab === 'compose'" class="card" data-testid="ing-compose">
+    <p class="sm mut">{{ t('ing.compose.hint') }}</p>
+    <div class="row wrap" style="gap: 10px; align-items: end">
+      <label class="fld">{{ t('ing.compose.meter') }}<input v-model="composeMeter" name="meter" /></label>
+      <label class="fld">{{ t('ing.compose.date') }}<input v-model="composeDate" type="date" name="date" /></label>
+      <label class="fld">
+        {{ t('ing.compose.defect') }}
+        <select v-model="composeDefect" name="defect">
+          <option value="none">{{ t('ing.compose.none') }}</option>
+          <option v-for="d in DEFECT_TYPES" :key="d" :value="d">{{ t(`defects.${d}`) }}</option>
+        </select>
+      </label>
+      <button type="button" class="btn" :disabled="!sim.enabled" data-testid="compose-generate" @click="generate">{{ t('ing.compose.generate') }}</button>
     </div>
-  </template>
+    <label class="fld full" style="margin-top: 10px">{{ t('ing.compose.payload') }}<textarea v-model="composeJson" rows="12" class="mono" data-testid="compose-json" /></label>
+    <div class="row" style="gap: 8px">
+      <button type="button" class="btn pri" :disabled="!composeJson.trim() || !sim.enabled" data-testid="compose-send" @click="sendComposed">{{ t('ing.compose.send') }}</button>
+      <button type="button" class="btn" :disabled="!composeJson" @click="copy">{{ t('ing.compose.copy') }}</button>
+    </div>
+    <p v-if="composeResult" style="margin-top: 10px" data-testid="compose-result">
+      <span class="chip" :class="composeResult.outcome === 'Sent' ? 'ok' : 'bad'">{{ composeResult.outcome === 'Sent' ? t('statusLabel.SENT') : t('statusLabel.REJECTED') }}</span>
+      <span class="mono sm"> {{ composeResult.msgId }}</span> {{ composeResult.errors.join('; ') }}
+    </p>
+  </section>
+
+  <!-- IMD -->
+  <section v-else data-testid="ing-imd">
+    <div class="row wrap" style="gap: 8px; margin-bottom: 10px">
+      <button v-for="st in STATUSES" :key="st" type="button" class="chip" :class="[statusTone(st), { on: imd.filters.status === st }]" @click="imd.filters.status = imd.filters.status === st ? '' : st">
+        {{ t(`statusLabel.${st}`) }} {{ formatNumber(statusCounts.data.value?.[st] ?? null, locale) }}
+      </button>
+    </div>
+    <div class="filters">
+      <input v-model="imd.filters.q" type="search" :placeholder="t('list.text')" :aria-label="t('list.text')" />
+      <button v-if="canReprocess" type="button" class="btn" data-testid="reprocess-all" @click="reprocessAll">{{ t('ing.imd.reprocessAll') }}</button>
+    </div>
+    <AsyncState v-if="imd.error.value" kind="error" :message="t(`errors.${imd.error.value.kind}`)" :retry-label="t('errors.retry')" @retry="imd.load()" />
+    <div v-else class="card scroll">
+      <table data-testid="imd-table">
+        <thead>
+          <tr><th>ID</th><th>{{ t('ing.imd.columns.received') }}</th><th>{{ t('ing.imd.columns.meter') }}</th><th>{{ t('ing.imd.columns.channel') }}</th><th>{{ t('ing.imd.columns.date') }}</th><th>{{ t('ing.imd.columns.status') }}</th><th>{{ t('ing.imd.columns.version') }}</th><th>{{ t('ing.imd.columns.error') }}</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in imd.rows.value" :key="r.id" class="click" tabindex="0" @click="dialogs.open('imd', `${r.id}|${r.readDate}`, `IMD ${r.id}`)">
+            <td class="mono">{{ r.id }}</td><td>{{ formatInstant(r.receivedAtUtc, locale, session.timeZone) }}</td><td class="mono"><bdi>{{ r.meterNo }}</bdi></td><td>{{ r.channelCode }}</td>
+            <td>{{ formatDate(r.readDate, locale) }}</td><td><span class="chip" :class="statusTone(r.status)">{{ t(`statusLabel.${r.status}`, r.status) }}</span></td>
+            <td>{{ r.measurementVersion ? `v${r.measurementVersion}` : '' }}</td><td>{{ r.errorText ?? '' }}</td>
+          </tr>
+          <tr v-if="!imd.loading.value && imd.rows.value.length === 0"><td colspan="8" class="mut">{{ t('states.noMatches') }}</td></tr>
+        </tbody>
+      </table>
+      <ListPager :page="imd.page.value" :pages="imd.pages.value" :total="imd.total.value" :loading="imd.loading.value" @go="imd.go" />
+    </div>
+  </section>
 </template>

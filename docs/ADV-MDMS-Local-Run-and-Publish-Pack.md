@@ -4,14 +4,20 @@
 |---|---|
 | Document ID | ADV-MDMS-PUB-001 |
 | Purpose | Fulfil the request to **run the AI-generated MDMS solution locally** and produce a **publish document for later use** |
-| Audience | Solution Architect / delivery owner (Mahmoud Abbas and successors) |
+| Audience | `<<MANAGER NAME>>` (requester, line manager) · prepared by Mahmoud, Solution Architect |
 | Workspace | `C:\Users\SESA652755\Documents\Projects\AIS\MDMS` |
 | Run date | 2026-12-13 |
 | Environment | Windows 11 Enterprise 10.0.26200, .NET SDK 10.0.300, Docker Desktop 29.10.1 (WSL2), Node/npm (frontend) |
 | Model / schema | `0.2.0-m1b` (PostgreSQL) |
 | Classification | Internal — DRAFT for later Word packaging (Advansys template compliance open — Q-02) |
 
-**Source of task.** Email from Mahmoud Abbas: run the solution shared from Claude (`https://claude.ai/share/34b73548-58c7-41ff-8a63-776064c14b44`) locally and make a publish document; the solution is defined by the 32 architecture decisions listed in that email.
+**Source of task.** Email from `<<MANAGER NAME>>` (manager) **to** Mahmoud (Solution Architect): run the solution shared from Claude (`https://claude.ai/share/34b73548-58c7-41ff-8a63-776064c14b44`) locally and make a publish document; the solution is defined by the 32 architecture decisions listed in that email.
+
+> **Status 2026-12-16:** this pack still records the 2026-12-13 run. A fresh baseline is in
+> [project/evidence/baseline-2026-12-16.md](project/evidence/baseline-2026-12-16.md), the decision scoring is in
+> [project/gap-matrix.md](project/gap-matrix.md), and the UI parity is in
+> [frontend/ui-parity-matrix.md](frontend/ui-parity-matrix.md). The full rewrite as the publish document is Phase E.
+> §6 is corrected: the `.docx` files are **not** in `docs/` or git.
 
 **Rules applied.** Only checks executed in this workspace count as evidence. Claude chat claims of a finished `1.0.0` ZIP are **not** treated as evidence. No secrets, database dumps, or `deploy/.env` contents are included here.
 
@@ -149,7 +155,7 @@ Verdict rule: **MET** only when every part has evidence from this build. **PARTI
 
 ## 6. Existing document set (for later Word publish)
 
-These Word files are already in `docs/` (content origin includes the prior AI delivery; treat as **draft until template/compliance review**):
+**Correction (2026-12-16):** these Word files are **not** in `docs/` and not in git. Copies exist only in the git-ignored, confidential `reference/generated-docs/` folder on one workstation. They come from the prior AI delivery, are not evidence for this build, and will be **regenerated** from the Markdown sources in Phase E (`docs/word/`).
 
 | File | Role |
 |---|---|
@@ -180,7 +186,7 @@ Markdown control docs to keep authoritative until Word is regenerated from templ
 
 ## 7. Publish checklist (use later)
 
-When packaging a release ZIP for Mahmoud Abbas’s “publish” step:
+When packaging a release ZIP for the manager's “publish” request:
 
 1. [ ] Tag / version (SemVer) and changelog entry  
 2. [ ] Clean tree: no `deploy/.env`, no DB volumes, no `bin`/`obj`/`node_modules`/`TestResults`  
@@ -214,9 +220,10 @@ When packaging a release ZIP for Mahmoud Abbas’s “publish” step:
 
 | Role | Name | Date | Result |
 |---|---|---|---|
+| Prepared by (Mahmoud, Solution Architect) | | | |
 | Local run executed by | | 2026-12-13 | PASS (partial product; see §1–§5) |
 | Solution Architect review | | | |
-| Delivery owner (Mahmoud Abbas) | | | |
+| Requester / approver (`<<MANAGER NAME>>`) | | | |
 
 ---
 

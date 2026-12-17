@@ -1,208 +1,101 @@
-import type { PermissionCode } from '@/shared/auth/permissions';
-import type {
-  DashboardSnapshot,
-  ImdListItem,
-  SessionUser,
-} from '@/shared/api/types';
+import type { Dashboard, MeResponse, SearchResult } from '@/shared/api/types';
 
-/** Demo accounts only — not production credentials. Password for all: `Password1!` */
+/** Test-only demo accounts (the mock never runs in a build: resolveApiMode returns 'real' unless VITE_API_MODE=mock). */
 export interface DemoAccount {
   username: string;
   password: string;
-  user: SessionUser;
+  user: MeResponse;
 }
 
-const ALL: PermissionCode[] = [
-  'md.edit',
-  'inst.edit',
-  'import.run',
-  'meas.edit',
-  'ing.reprocess',
-  'exc.work',
-  'exc.assign',
-  'vee.config',
-  'event.ack',
-  'cmd.request',
-  'cmd.approve',
-  'usage.run',
-  'out.send',
-  'report.view',
-  'audit.view',
-  'pii.view',
-  'admin.users',
-  'admin.roles',
-  'admin.settings',
+const ALL = [
+  'md.view', 'md.edit', 'inst.edit', 'import.run', 'sync.write', 'ing.view', 'ing.reprocess', 'meas.view', 'meas.edit',
+  'exc.view', 'exc.work', 'exc.assign', 'vee.view', 'vee.config', 'event.view', 'event.ack', 'cmd.view', 'cmd.request',
+  'cmd.approve', 'usage.view', 'usage.run', 'out.send', 'report.view', 'audit.view', 'pii.view', 'admin.users',
+  'admin.roles', 'admin.settings',
 ];
 
-/** PROPOSED grants mirrored from database seed (Q-04). */
-const ROLE_PERMS: Record<string, PermissionCode[]> = {
-  OPS: ['md.edit', 'inst.edit', 'import.run', 'event.ack', 'cmd.request', 'cmd.approve', 'report.view'],
-  DQA: ['meas.edit', 'exc.work', 'exc.assign', 'report.view'],
-  BIL: ['usage.run', 'out.send', 'report.view'],
-  INT: ['ing.reprocess', 'import.run', 'report.view'],
-  AUD: ['report.view', 'audit.view'],
-  ADM: ALL,
-};
-
-function demoUser(
-  id: string,
-  username: string,
-  displayName: string,
-  role: string,
-): SessionUser {
+function account(username: string, role: string, permissions: string[]): DemoAccount {
   return {
-    id,
     username,
-    displayName,
-    roles: [role],
-    permissions: ROLE_PERMS[role] ?? [],
-    locale: 'en',
-    timeZone: 'Africa/Cairo',
-    identityKind: 'demo',
+    password: 'Password1!',
+    user: {
+      id: username.length,
+      username,
+      displayName: `Demo ${role} (${username})`,
+      locale: 'en',
+      roles: [role],
+      permissions,
+      piiVisible: permissions.includes('pii.view'),
+      authMode: 'Jwt',
+      timeZone: 'Africa/Cairo',
+    },
   };
 }
 
 export const DEMO_ACCOUNTS: DemoAccount[] = [
-  { username: 'ops', password: 'Password1!', user: demoUser('u-ops', 'ops', 'Ops Demo', 'OPS') },
-  { username: 'dqa', password: 'Password1!', user: demoUser('u-dqa', 'dqa', 'DQA Demo', 'DQA') },
-  { username: 'bil', password: 'Password1!', user: demoUser('u-bil', 'bil', 'Billing Demo', 'BIL') },
-  { username: 'int', password: 'Password1!', user: demoUser('u-int', 'int', 'Integration Demo', 'INT') },
-  { username: 'aud', password: 'Password1!', user: demoUser('u-aud', 'aud', 'Auditor Demo', 'AUD') },
-  { username: 'adm', password: 'Password1!', user: demoUser('u-adm', 'adm', 'Admin Demo', 'ADM') },
+  account('adm', 'ADM', ALL),
+  account('ops', 'OPS', ['md.view', 'md.edit', 'inst.edit', 'import.run', 'ing.view', 'meas.view', 'exc.view', 'vee.view', 'event.view', 'event.ack', 'cmd.view', 'cmd.request', 'report.view']),
+  account('dqa', 'DQA', ['md.view', 'ing.view', 'meas.view', 'meas.edit', 'exc.view', 'exc.work', 'exc.assign', 'vee.view', 'report.view']),
+  account('bil', 'BIL', ['md.view', 'usage.view', 'usage.run', 'out.send', 'report.view']),
+  account('int', 'INT', ['md.view', 'ing.view', 'ing.reprocess', 'sync.write', 'out.send', 'report.view']),
+  account('aud', 'AUD', ['md.view', 'ing.view', 'meas.view', 'exc.view', 'vee.view', 'usage.view', 'report.view', 'audit.view']),
 ];
 
-export function createDashboardFixture(now = new Date()): DashboardSnapshot {
-  const dates: string[] = [];
-  for (let i = 13; i >= 0; i--) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
-    dates.push(d.toISOString().slice(0, 10));
-  }
-
+export function createDashboardFixture(today = '2026-12-16'): Dashboard {
+  const base = new Date(`${today}T00:00:00Z`);
+  const trend = Array.from({ length: 31 }, (_, i) => {
+    const d = new Date(base.getTime() - (30 - i) * 86_400_000).toISOString().slice(0, 10);
+    return { date: d, finalDays: 5600 + i, pendingDays: i % 7, electricityKwh: 18_000 + i * 10, waterM3: 1_200 + i };
+  });
   return {
-    asOfUtc: now.toISOString(),
     timeZone: 'Africa/Cairo',
-    meters: { electricity: 1400, water: 600 },
-    completenessYesterday: {
-      validatedChannelDays: 3820,
-      installedChannels: 4000,
-      ratio: 0.955,
-    },
-    openExceptions: { errors: 12, warnings: 34 },
-    landingBacklog: 7,
-    trend14Days: dates.map((businessDate, i) => ({
-      businessDate,
-      validated: 3600 + (i % 5) * 20,
-      held: 40 + (i % 3) * 5,
-      exceptions: 8 + (i % 4),
-    })),
-    validatedConsumption: dates.map((businessDate, i) => ({
-      businessDate,
-      electricityKwh: 125000 + i * 800,
-      waterM3: 9800 + i * 40,
-    })),
-    needsAttention: [
-      {
-        kind: 'event',
-        id: 'ev-1001',
-        summary: 'Unacknowledged POWER_OUTAGE on EM100042',
-        href: '/events?q=EM100042',
-      },
-      {
-        kind: 'command',
-        id: 'cmd-55',
-        summary: 'DISCONNECT awaiting approval for EM100088',
-        href: '/commands?waitingMine=1',
-      },
+    today,
+    meters: 2000,
+    electricityMeters: 1400,
+    waterMeters: 600,
+    installedMeters: 2000,
+    completenessYesterdayPct: 96.4,
+    openExceptions: 12,
+    blockingExceptions: 5,
+    landingBacklog: 0,
+    eventsAwaitingAck: 2,
+    commandsAwaitingApproval: 1,
+    outboxPending: 0,
+    outboxDead: 0,
+    trend,
+    electricityFinalPctYesterday: 96.1,
+    waterFinalPctYesterday: 97.2,
+    openErrors: 5,
+    openWarnings: 7,
+    heldDays: 5,
+    firstPassPctToday: 93.5,
+    imdToday: 640,
+    deliveredToday: 0,
+    deliveredLast30Days: 1805,
+    failedDeliveries: 0,
+    openByRule: [
+      { ruleCode: 'SUM', name: 'Interval vs register consistency', severity: 'WARNING', count: 4 },
+      { ruleCode: 'MISS', name: 'Missing / invalid interval estimation', severity: 'ERROR', count: 3 },
+      { ruleCode: 'SPK', name: 'Spike check', severity: 'WARNING', count: 3 },
+      { ruleCode: 'REG', name: 'Register decrease / rollover', severity: 'ERROR', count: 2 },
     ],
-    billing30Days: [
-      { status: 'Delivered', count: 820 },
-      { status: 'Queued', count: 14 },
-      { status: 'Failed', count: 3 },
-      { status: 'Retrying', count: 2 },
+    districtsYesterday: [
+      { code: 'D01', name: 'Demo district 01', expectedChannelDays: 600, finalChannelDays: 580, pct: 96.7 },
+      { code: 'D02', name: 'Demo district 02', expectedChannelDays: 590, finalChannelDays: 566, pct: 95.9 },
     ],
   };
 }
 
-export function createImdFixtures(): ImdListItem[] {
-  const rows: ImdListItem[] = [
-    {
-      id: 'imd-1',
-      receivedAtUtc: '2026-12-12T22:10:00Z',
-      source: 'HES-E',
-      meterNo: 'EM100001',
-      commodity: 'electricity',
-      channelCode: 'E_AI',
-      businessDate: '2026-12-12',
-      status: 'Valid',
-      detail: null,
-      correlationId: 'corr-a1',
-      reprocessEligible: false,
-    },
-    {
-      id: 'imd-2',
-      receivedAtUtc: '2026-12-12T22:11:00Z',
-      source: 'HES-E',
-      meterNo: 'EM100002',
-      commodity: 'electricity',
-      channelCode: 'E_AI',
-      businessDate: '2026-12-12',
-      status: 'Held',
-      detail: 'MISS: long gap',
-      correlationId: 'corr-a2',
-      reprocessEligible: false,
-    },
-    {
-      id: 'imd-3',
-      receivedAtUtc: '2026-12-12T22:12:00Z',
-      source: 'HES-W',
-      meterNo: 'WM200001',
-      commodity: 'water',
-      channelCode: 'W_VOL',
-      businessDate: '2026-12-12',
-      status: 'Failed',
-      detail: 'Unknown meter',
-      correlationId: 'corr-b1',
-      reprocessEligible: true,
-    },
-    {
-      id: 'imd-4',
-      receivedAtUtc: '2026-12-12T22:13:00Z',
-      source: 'HES-E',
-      meterNo: 'EM100003',
-      commodity: 'electricity',
-      channelCode: 'E_AI',
-      businessDate: '2026-12-12',
-      status: 'Duplicate',
-      detail: 'Same batch_ref',
-      correlationId: 'corr-a3',
-      reprocessEligible: false,
-    },
-    {
-      id: 'imd-5',
-      receivedAtUtc: '2026-12-12T22:14:00Z',
-      source: 'HES-E',
-      meterNo: 'EM100004',
-      commodity: 'electricity',
-      channelCode: 'E_AI',
-      businessDate: '2026-12-11',
-      status: 'Failed',
-      detail: 'Not installed on business date',
-      correlationId: 'corr-c1',
-      reprocessEligible: true,
-    },
-    {
-      id: 'imd-6',
-      receivedAtUtc: '2026-12-12T22:15:00Z',
-      source: 'Import',
-      meterNo: 'WM200010',
-      commodity: 'water',
-      channelCode: 'W_VOL',
-      businessDate: '2026-12-12',
-      status: 'Pending',
-      detail: null,
-      correlationId: 'corr-d1',
-      reprocessEligible: false,
-    },
-  ];
-  return rows;
+export function createSearchFixture(q: string): SearchResult {
+  const hit = q.toUpperCase();
+  return {
+    query: q,
+    meters: hit.startsWith('EM') ? [{ kind: 'meter', id: 1, key: 'EM100001', title: 'EM100001', detail: 'E · M1 · SN-1', status: 'INSTALLED', date: null }] : [],
+    servicePoints: [],
+    accounts: [],
+    exceptions: [],
+    imd: [],
+    usage: [],
+    messages: [],
+  };
 }

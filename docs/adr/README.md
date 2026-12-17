@@ -12,3 +12,4 @@ are inputs, not records of this implementation; ADR-014 is adopted by ADR-0002.
 | [0005](0005-partitioning-and-retention.md) | Date partitioning; retention disabled until decided | Accepted |
 | [0006](0006-utc-storage-local-business-day.md) | UTC storage, local business day, Africa/Cairo default | Accepted |
 | [0007](0007-api-documentation-scalar.md) | API documentation: built-in OpenAPI rendered by Scalar (Mars theme) | Accepted |
+| [0008](0008-in-house-mediator.md) | In-house mediator for CQRS (no MediatR) | Accepted (written after the code, 2026-12-16) |

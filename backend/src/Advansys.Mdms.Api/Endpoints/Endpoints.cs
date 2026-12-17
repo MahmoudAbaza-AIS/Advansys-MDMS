@@ -4,6 +4,7 @@ using Advansys.Mdms.Application.Features.MasterData;
 using Advansys.Mdms.Application.Features.Measurements;
 using Advansys.Mdms.Application.Features.Operations;
 using Advansys.Mdms.Application.Features.Reports;
+using Advansys.Mdms.Application.Features.Search;
 using Advansys.Mdms.Application.Features.Usage;
 using Advansys.Mdms.Application.Features.Vee;
 using Advansys.Mdms.Application.Messaging;
@@ -58,6 +59,7 @@ public static class Endpoints
         g.MapPut("/devices/{id:long}", async (long id, SaveDevice body, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(body with { Id = id }, ct)));
         g.MapGet("/configs", async (IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new ListConfigs(), ct)));
         g.MapGet("/installations", async (string? meterNo, string? spNo, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new ListInstallations(meterNo, spNo), ct)));
+        g.MapGet("/installations/search", async ([AsParameters] SearchInstallations q, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(q, ct))).WithSummary("Paged installation events (state=current|ended, eventType, q)");
         g.MapPost("/installations", async (InstallInput body, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new InstallMeter(body), ct)));
         g.MapPost("/installations/{id:long}/remove", async (long id, RemoveMeter body, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(body with { InstallationId = id }, ct)));
         g.MapPost("/installations/exchange", async (ExchangeMeter body, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(body, ct)));
@@ -87,7 +89,10 @@ public static class Endpoints
         ing.MapGet("/imd", async ([AsParameters] ListImd q, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(q, ct)));
         ing.MapGet("/landing", async ([AsParameters] ListLanding q, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(q, ct)));
         ing.MapGet("/backlog", async (IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new GetBacklog(), ct)));
+        ing.MapGet("/imd-in-error", async (string? meterNo, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new ListImdInError(meterNo), ct))).WithSummary("Landing messages of a meter with an open DEV, INST, UOM or CNT exception");
         ing.MapPost("/reprocess", async (Reprocess body, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(body, ct)));
+        ing.MapGet("/imd/{id:long}/{date}", async (long id, DateOnly date, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new GetImd(id, date), ct))).WithSummary("IMD detail: raw payload, landing message, processing history, exceptions");
+        ing.MapGet("/today", async (IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new GetIngestionToday(), ct))).WithSummary("Today's inbound outcomes and IMD in error");
 
         var ms = api.MapGroup("/measurements").WithTags("Measurements");
         ms.MapGet(string.Empty, async ([AsParameters] SearchMeasurements q, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(q, ct)));
@@ -95,6 +100,8 @@ public static class Endpoints
         ms.MapGet("/{mcId:long}/daily", async (long mcId, DateOnly from, DateOnly to, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new GetDaily(mcId, from, to), ct)));
         ms.MapPost("/{mcId:long}/{date}/edit", async (long mcId, DateOnly date, EditIntervals body, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(body with { McId = mcId, Date = date }, ct)));
         ms.MapPost("/{mcId:long}/{date}/estimate", async (long mcId, DateOnly date, EstimateIntervals body, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(body with { McId = mcId, Date = date }, ct)));
+        ms.MapPost("/{mcId:long}/{date}/accept", async (long mcId, DateOnly date, AcceptDay body, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(body with { McId = mcId, Date = date }, ct))).WithSummary("Accept a held day as it is");
+        ms.MapPost("/{mcId:long}/{date}/reject", async (long mcId, DateOnly date, RejectDay body, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(body with { McId = mcId, Date = date }, ct))).WithSummary("Reject a day's data with a reason");
 
         var ev = api.MapGroup("/events").WithTags("Events");
         ev.MapGet(string.Empty, async ([AsParameters] ListEvents q, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(q, ct)));
@@ -124,6 +131,7 @@ public static class Endpoints
         var e = api.MapGroup("/exceptions").WithTags("Exceptions");
         e.MapGet(string.Empty, async ([AsParameters] ListExceptions q, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(q, ct)));
         e.MapGet("/summary", async (IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new GetExceptionSummary(), ct)));
+        e.MapGet("/assignees", async (IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new ListAssignees(), ct))).WithSummary("Active users who may work exceptions (exc.work)");
         e.MapGet("/{id:long}", async (long id, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new GetExceptionDetail(id), ct)));
         e.MapPost("/{id:long}/actions", async (long id, ExceptionAction body, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(body with { Id = id }, ct)));
         e.MapPost("/assign", async (AssignExceptions body, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(body, ct)));
@@ -146,6 +154,8 @@ public static class Endpoints
     private static void MapReports(RouteGroupBuilder api)
     {
         api.MapGet("/dashboard", async (int? days, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new GetDashboard(days ?? 14), ct))).WithTags("Reports");
+        api.MapGet("/search", async (string q, int? limit, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new GlobalSearch(q, limit ?? 8), ct)))
+            .WithTags("Search").WithSummary("360° search").WithDescription("Meters, service points, accounts, exceptions, IMD, usage transactions and interface messages matching the text; categories follow the caller's view permissions and customer names need pii.view.");
         var r = api.MapGroup("/reports").WithTags("Reports");
         r.MapGet("/completeness", async (DateOnly from, DateOnly to, string? format, IMediator m, CancellationToken ct) => Report(await m.Send(new CompletenessReport(from, to), ct), format, "completeness"));
         r.MapGet("/consumption", async (DateOnly from, DateOnly to, string? format, IMediator m, CancellationToken ct) => Report(await m.Send(new ConsumptionReport(from, to), ct), format, "consumption-by-district"));

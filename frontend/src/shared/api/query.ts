@@ -17,7 +17,6 @@ export function pageParams(query: PageQuery): Record<string, string | number | u
     page: query.page ?? 1,
     size: query.size ?? 25,
     q: query.q,
-    sort: query.sort,
   };
 }
 

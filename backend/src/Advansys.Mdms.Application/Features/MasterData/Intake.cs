@@ -75,6 +75,30 @@ public static class ImportFormats
         ["INSTALL"] = ["EM900001", "SP0000001", "2026-11-01T00:00:00Z", "0", "New connection"],
     };
 
+    /// <summary>Columns a file may omit (the row parser treats them as optional). Templates still contain them.</summary>
+    public static IReadOnlyDictionary<string, string[]> Optional { get; } = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        ["ACCOUNT"] = ["phone", "email", "customer_class", "status"],
+        ["SERVICE_POINT"] = ["account_no", "premise_class", "latitude", "longitude"],
+        ["DEVICE"] = ["firmware"],
+        ["INSTALL"] = ["start_read", "reason"],
+    };
+
+    /// <summary>Accepted alternative header names (for example the HES simulator master-data export uses device_config_code).</summary>
+    public static IReadOnlyDictionary<string, string[]> Aliases { get; } = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        ["config_code"] = ["device_config_code"],
+    };
+
+    /// <summary>Whether a header row satisfies a template column (present, present under an alias, or optional).</summary>
+    public static bool HasColumn(string importType, string column, IReadOnlyDictionary<string, string> header)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        return header.ContainsKey(column)
+            || (Aliases.TryGetValue(column, out var alias) && alias.Any(header.ContainsKey))
+            || (Optional.TryGetValue(importType, out var optional) && optional.Contains(column, StringComparer.Ordinal));
+    }
+
     public static string? FormatOf(string? fileName) => Path.GetExtension(fileName ?? string.Empty).ToUpperInvariant() switch
     {
         ".CSV" => "CSV",
@@ -300,7 +324,7 @@ internal sealed class IntakeHandlers(IUnitOfWork uow, ICurrentUser me, IAuditWri
 
         var expected = ImportFormats.Columns[request.ImportType];
         int created = 0, updated = 0, unchanged = 0, failed = 0;
-        var missingCols = rows.Count == 0 ? [] : expected.Where(c => !rows[0].Values.ContainsKey(c)).ToList();
+        var missingCols = rows.Count == 0 ? [] : expected.Where(c => !ImportFormats.HasColumn(request.ImportType, c, rows[0].Values)).ToList();
         if (missingCols.Count > 0)
         {
             await s.ExecuteAsync("INSERT INTO mdm.import_error (import_job_id, row_no, field_name, message) VALUES (@j, 1, @f, @m)", new { j = jobId, f = string.Join(",", missingCols), m = "Missing column(s) in the header row." }, cancellationToken).ConfigureAwait(false);

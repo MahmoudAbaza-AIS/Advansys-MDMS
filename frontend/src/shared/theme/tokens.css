@@ -1,1 +1,52 @@
-/* Tokens live in prototype.css (ported from root index.html). Kept empty so old imports do not diverge. */
+/* Advansys Light design tokens (decision 19). Brand: navy #092055, royal #2050F0, cyan #00C0E0, grey #EFEFEF; font Manrope.
+   Every pair is light-dark(light, dark). Semantic colours (error / warning / ok, electricity / water, quality V/E/D/R/P)
+   must keep WCAG AA contrast (>= 4.5:1 for text) against --bg and --card in both schemes; checked by theme-contrast.test.ts.
+   Cyan is decorative only (borders, chart accents), never text on white. */
+:root {
+  color-scheme: light dark;
+
+  /* brand */
+  --navy: #092055;
+  --royal: #2050f0;
+  --cyan: #00c0e0;
+  --grey: #efefef;
+  --brand: light-dark(#2050f0, #7d9bff);
+  --brand-ink: light-dark(#ffffff, #06153a);
+
+  /* surfaces and text */
+  --bg: light-dark(#ffffff, #0a1330);
+  --card: light-dark(#ffffff, #0f1a3d);
+  --panel: light-dark(#efefef, #13204a);
+  --hi: light-dark(#f4f6fb, #16255a);
+  --ink: light-dark(#092055, #e6ecfa);
+  --mut: light-dark(#4b5878, #a3b1d4);
+  --line: light-dark(#d5dbe8, #26366a);
+
+  /* semantic status (text-safe) */
+  --red: light-dark(#b3261e, #ff8a80);
+  --warn: light-dark(#8a5300, #f2b44c);
+  --ok: light-dark(#1d6f42, #6fd39b);
+  --info: light-dark(#1a42cc, #8fa8ff);
+
+  /* commodities */
+  --el: light-dark(#9a4f00, #f5a952);
+  --wa: light-dark(#05607a, #5fcde8);
+  --sl: var(--wa);
+
+  /* quality flags V / E / D / R / P */
+  --q-v: light-dark(#1d6f42, #6fd39b);
+  --q-e: light-dark(#1a42cc, #8fa8ff);
+  --q-d: light-dark(#6b3fa0, #c6a6f2);
+  --q-r: light-dark(#b3261e, #ff8a80);
+  --q-p: light-dark(#8a5300, #f2b44c);
+
+  --font: 'Manrope', system-ui, 'Segoe UI', 'Noto Sans Arabic', 'Noto Nastaliq Urdu', 'Noto Sans SC', sans-serif;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

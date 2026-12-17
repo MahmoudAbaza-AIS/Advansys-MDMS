@@ -1,171 +1,128 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useSessionStore } from '@/features/auth/stores/session';
+import { getApi } from '@/shared/api/createApi';
+import { can } from '@/shared/auth/capabilities';
+import AsyncState from '@/shared/components/AsyncState.vue';
+import ListPager from '@/shared/components/ListPager.vue';
 import PageHeader from '@/shared/components/PageHeader.vue';
-import StatusChip from '@/shared/components/StatusChip.vue';
-import {
-  exceptionAge,
-  exceptions as allExceptions,
-  users,
-  veeRules,
-} from '@/shared/static/fixtures';
+import { useAsync } from '@/shared/composables/useAsync';
+import { usePagedList } from '@/shared/composables/usePagedList';
+import { useDialogs } from '@/shared/dialogs/dialogs';
+import { formatDate, formatNumber } from '@/shared/formatting/format';
+import { statusTone } from '@/shared/quality';
+import { useNotify } from '@/shared/ui/notify';
 
-const ACTIVE = ['Open', 'Assigned', 'In Progress'];
-
-const q = ref('');
-const st = ref('active');
-const sev = ref('');
-const rule = ref('');
-const svc = ref('');
-const mine = ref(false);
-const selected = reactive<Record<string, boolean>>({});
-const bulkUser = ref('u.dqa');const assignNote = ref('');
-
-const workers = users.filter((u) => ['DQA', 'OPS', 'ADM'].includes(u.role) && u.active);
-
-const filtered = computed(() => {
-  let a = [...allExceptions];
-  if (st.value === 'active') a = a.filter((e) => ACTIVE.includes(e.st));
-  else if (st.value) a = a.filter((e) => e.st === st.value);
-  if (sev.value) a = a.filter((e) => e.sev === sev.value);
-  if (rule.value) a = a.filter((e) => e.rule === rule.value);
-  if (svc.value) a = a.filter((e) => e.svc === svc.value);
-  if (mine.value) a = a.filter((e) => e.assignee === 'Khaled Ramzy');
-  if (q.value) {
-    const needle = q.value.toLowerCase();
-    a = a.filter((e) =>
-      `${e.id} ${e.meter} ${e.sp} ${e.reason}`.toLowerCase().includes(needle),
-    );
-  }
-  return a;
-});
-
-const selectedCount = computed(
-  () => Object.keys(selected).filter((k) => selected[k]).length,
+/** Prototype Exceptions queue (index.html 747-756): filters, bulk assign, age; rows open the work panel. */
+const { t, locale } = useI18n();
+const session = useSessionStore();
+const dialogs = useDialogs();
+const notify = useNotify();
+const api = getApi();
+const RULES = ['DEV', 'INST', 'UOM', 'CNT', 'NEG', 'SPK', 'MISS', 'ZERO', 'HILO', 'REG', 'SUM'];
+const list = usePagedList(
+  (q, s) =>
+    api.listExceptions(
+      {
+        ...q,
+        openOnly: q.state === 'active' ? true : undefined,
+        status: q.state && q.state !== 'active' ? q.state : undefined,
+        assignedTo: q.mine === '1' ? 'me' : undefined,
+      },
+      s,
+    ),
+  { q: '', state: 'active', severity: '', ruleCode: '', serviceType: '', mine: '' },
 );
+const selected = ref<number[]>([]);
+const assignee = ref('');
+const canAssign = computed(() => can(session.permissions, 'exc.assign'));
+const assignees = useAsync((s) => api.listAssignees(s), { immediate: canAssign.value });
+watch(() => dialogs.stack.length, (n) => n === 0 && list.load());
+watch(() => list.rows.value, () => (selected.value = selected.value.filter((id) => list.rows.value.some((r) => r.id === id))));
+
+const ageDays = (createdAtUtc: string) => Math.max(0, Math.floor((Date.now() - new Date(createdAtUtc).getTime()) / 86_400_000));
 
 function selectPage(): void {
-  for (const e of filtered.value) selected[e.id] = true;
+  selected.value = list.rows.value.filter((r) => ['OPEN', 'ASSIGNED', 'IN_PROGRESS'].includes(r.status)).map((r) => r.id);
 }
 
-function clearSelection(): void {
-  for (const k of Object.keys(selected)) delete selected[k];
-}
-
-function assignSelected(): void {
-  const who = workers.find((u) => u.user === bulkUser.value)?.name ?? bulkUser.value;
-  assignNote.value = `Assigned ${selectedCount.value} exception(s) to ${who} (static preview).`;
-  clearSelection();
+async function assign(): Promise<void> {
+  if (!assignee.value || !selected.value.length) return;
+  try {
+    const n = await api.assignExceptions(selected.value, assignee.value);
+    notify.ok(t('exc.bulk.assigned', { n }));
+    selected.value = [];
+    await list.load();
+  } catch (e) {
+    notify.error(e);
+  }
 }
 </script>
 
 <template>
-  <PageHeader
-    title="Exceptions"
-    context="Work items raised by VEE and processing rules. Errors hold the measurement until resolved; warnings let it through for review. Lifecycle: Open → Assigned → In Progress → Resolved, Waived or Closed."
-    :reqs="['FR-VEE-002', 'FR-VEE-005', 'FR-OPS-003', 'BR traceable until closed']"
-  />
-
+  <PageHeader :title="t('exc.title')" :context="t('exc.subtitle')" />
   <div class="filters">
-    <input
-      v-model="q"
-      type="search"
-      placeholder="Exception, meter, SP or reason"
-    />
-    <select v-model="st" aria-label="Status">
-      <option value="active">Active (open, assigned, in progress)</option>
-      <option value="">All statuses</option>
-      <option value="Open">Open</option>
-      <option value="Assigned">Assigned</option>
-      <option value="In Progress">In progress</option>
-      <option value="Resolved">Resolved</option>
-      <option value="Waived">Waived</option>
-      <option value="Closed">Closed</option>
+    <input v-model="list.filters.q" type="search" :placeholder="t('list.text')" :aria-label="t('list.text')" />
+    <select v-model="list.filters.state" :aria-label="t('exc.columns.status')">
+      <option value="active">{{ t('exc.filters.active') }}</option>
+      <option value="">{{ t('exc.filters.all') }}</option>
+      <option v-for="s in ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'RESOLVED', 'WAIVED', 'CLOSED']" :key="s" :value="s">{{ t(`statusLabel.${s}`) }}</option>
     </select>
-    <select v-model="sev" aria-label="Severity">
-      <option value="">All severities</option>
-      <option value="Error">Error</option>
-      <option value="Warning">Warning</option>
+    <select v-model="list.filters.severity" :aria-label="t('exc.columns.severity')">
+      <option value="">{{ t('list.all') }}</option>
+      <option value="ERROR">{{ t('severity.ERROR') }}</option>
+      <option value="WARNING">{{ t('severity.WARNING') }}</option>
     </select>
-    <select v-model="rule" aria-label="Rule">
-      <option value="">All rules</option>
-      <option v-for="r in veeRules" :key="r.code" :value="r.code">{{ r.code }}</option>
+    <select v-model="list.filters.ruleCode" :aria-label="t('exc.columns.rule')">
+      <option value="">{{ t('list.all') }}</option>
+      <option v-for="r in RULES" :key="r" :value="r">{{ r }}</option>
     </select>
-    <select v-model="svc" aria-label="Service">
-      <option value="">All services</option>
-      <option value="E">Electricity</option>
-      <option value="W">Water</option>
+    <select v-model="list.filters.serviceType" :aria-label="t('field.serviceType')">
+      <option value="">{{ t('service.all') }}</option>
+      <option value="E">{{ t('service.E') }}</option>
+      <option value="W">{{ t('service.W') }}</option>
     </select>
-    <label class="nw sm">
-      <input v-model="mine" type="checkbox" />
-      Assigned to me
-    </label>
+    <label class="row sm" style="gap: 4px"><input v-model="list.filters.mine" type="checkbox" true-value="1" false-value="" />{{ t('exc.filters.mine') }}</label>
   </div>
 
-  <div class="row" style="margin-bottom: 10px">
-    <span class="sm">{{ selectedCount }} selected</span>
-    <select id="bulkU" v-model="bulkUser" aria-label="Assign to">
-      <option v-for="u in workers" :key="u.user" :value="u.user">
-        {{ u.name }} ({{ u.role }})
-      </option>
+  <div v-if="canAssign" class="row wrap" style="gap: 8px; margin-bottom: 10px" data-testid="exc-bulk">
+    <span class="sm">{{ t('exc.bulk.selected', { n: selected.length }) }}</span>
+    <select v-model="assignee" :aria-label="t('exc.bulk.assignTo')">
+      <option value="" disabled>{{ t('exc.bulk.assignTo') }}</option>
+      <option v-for="a in assignees.data.value ?? []" :key="a.username" :value="a.username">{{ a.displayName }} ({{ a.username }})</option>
     </select>
-    <button
-      type="button"
-      class="btn sm"
-      :disabled="!selectedCount"
-      @click="assignSelected"
-    >
-      Assign selected
-    </button>
-    <button type="button" class="btn sm" @click="selectPage">Select page</button>
-    <button type="button" class="btn sm" @click="clearSelection">Clear</button>
-    <span v-if="assignNote" class="sm mut">{{ assignNote }}</span>
+    <button type="button" class="btn" :disabled="!assignee || !selected.length" data-testid="exc-assign" @click="assign">{{ t('exc.bulk.assign') }}</button>
+    <button type="button" class="btn sm" @click="selectPage">{{ t('exc.bulk.selectPage') }}</button>
+    <button type="button" class="btn sm" @click="selected = []">{{ t('exc.bulk.clear') }}</button>
   </div>
 
-  <div class="scroll">
-    <table>
+  <AsyncState v-if="list.error.value" kind="error" :message="t(`errors.${list.error.value.kind}`)" :retry-label="t('errors.retry')" @retry="list.load()" />
+  <div v-else class="card scroll">
+    <table data-testid="exc-table">
       <thead>
         <tr>
-          <th />
-          <th>Exception</th>
-          <th>Rule</th>
-          <th>Severity</th>
-          <th>Status</th>
-          <th>Meter</th>
-          <th>Date</th>
-          <th>Reason</th>
-          <th>Assignee</th>
-          <th class="n">Age</th>
+          <th v-if="canAssign" />
+          <th>{{ t('exc.columns.id') }}</th><th>{{ t('exc.columns.rule') }}</th><th>{{ t('exc.columns.severity') }}</th><th>{{ t('exc.columns.status') }}</th><th>{{ t('exc.columns.meter') }}</th>
+          <th>{{ t('exc.columns.date') }}</th><th>{{ t('exc.columns.age') }}</th><th>{{ t('exc.columns.assigned') }}</th><th>{{ t('exc.columns.message') }}</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="e in filtered" :key="e.id" class="click">
-          <td>
-            <input
-              v-model="selected[e.id]"
-              type="checkbox"
-              :aria-label="`Select ${e.id}`"
-            />
-          </td>
-          <td class="mono nw">{{ e.id }}</td>
-          <td class="mono">{{ e.rule }}</td>
-          <td><StatusChip :status="e.sev" kind="severity" /></td>
-          <td><StatusChip :status="e.st" /></td>
-          <td class="nw">{{ e.meter }}</td>
-          <td class="nw">{{ e.date }}</td>
-          <td class="sm">{{ e.reason }}</td>
-          <td class="sm nw">
-            <template v-if="e.assignee">{{ e.assignee }}</template>
-            <span v-else class="mut">—</span>
-          </td>
-          <td class="n sm">{{ exceptionAge(e.created) }}</td>
+        <tr v-for="e in list.rows.value" :key="e.id" class="click" tabindex="0" @click="dialogs.open('exception', e.exceptionNo, e.exceptionNo)" @keydown.enter="dialogs.open('exception', e.exceptionNo, e.exceptionNo)">
+          <td v-if="canAssign" @click.stop><input v-model="selected" type="checkbox" :value="e.id" :aria-label="e.exceptionNo" /></td>
+          <td class="mono"><bdi>{{ e.exceptionNo }}</bdi></td>
+          <td><span class="chip" :class="e.severity === 'ERROR' ? 'bad' : 'warn'">{{ e.ruleCode }}</span></td>
+          <td>{{ t(`severity.${e.severity}`, e.severity) }}</td>
+          <td><span class="chip" :class="statusTone(e.status)">{{ t(`statusLabel.${e.status}`, e.status) }}</span></td>
+          <td class="mono"><bdi>{{ e.meterNo }}</bdi></td>
+          <td>{{ formatDate(e.readDate, locale) }}</td>
+          <td>{{ t('exc.age', { n: formatNumber(ageDays(e.createdAtUtc), locale) }) }}</td>
+          <td>{{ e.assignedTo ?? '' }}</td>
+          <td>{{ e.message }}</td>
         </tr>
-        <tr v-if="!filtered.length">
-          <td colspan="10" class="empty">
-            No exceptions match.
-            {{ st === 'active' ? 'Start the live feed to generate more.' : '' }}
-          </td>
-        </tr>
+        <tr v-if="!list.loading.value && list.rows.value.length === 0"><td :colspan="canAssign ? 10 : 9" class="mut">{{ t('states.noMatches') }}</td></tr>
       </tbody>
     </table>
+    <ListPager :page="list.page.value" :pages="list.pages.value" :total="list.total.value" :loading="list.loading.value" @go="list.go" />
   </div>
 </template>

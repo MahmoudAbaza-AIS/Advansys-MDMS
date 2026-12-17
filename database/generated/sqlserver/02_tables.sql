@@ -1196,7 +1196,7 @@ CREATE TABLE mdm.vee_exception (
     CONSTRAINT uq_vee_exception_1 UNIQUE (exception_no),
     CONSTRAINT ck_vee_exception_severity CHECK (severity IN (N'ERROR', N'WARNING')),
     CONSTRAINT ck_vee_exception_status CHECK (status IN (N'OPEN', N'ASSIGNED', N'IN_PROGRESS', N'RESOLVED', N'WAIVED', N'CLOSED')),
-    CONSTRAINT ck_vee_exception_reso_4efddf60 CHECK (resolution_code IN (N'ESTIMATED', N'EDITED', N'ACCEPTED', N'REPROCESSED', N'WAIVED', N'NO_ACTION')),
+    CONSTRAINT ck_vee_exception_reso_4efddf60 CHECK (resolution_code IN (N'ESTIMATED', N'EDITED', N'ACCEPTED', N'REPROCESSED', N'WAIVED', N'NO_ACTION', N'REJECTED', N'REJECTED_AT_SOURCE')),
     CONSTRAINT fk_vee_exception_device_id FOREIGN KEY (device_id) REFERENCES mdm.device (id),
     CONSTRAINT fk_vee_exception_serv_0aed3b12 FOREIGN KEY (service_point_id) REFERENCES mdm.service_point (id),
     CONSTRAINT fk_vee_exception_assi_e052dcd3 FOREIGN KEY (assigned_to_user_id) REFERENCES mdm.app_user (id)
@@ -1402,7 +1402,7 @@ CREATE TABLE mdm.usage_txn (
     CONSTRAINT uq_usage_txn_1 UNIQUE (txn_no),
     CONSTRAINT uq_usage_txn_2 UNIQUE (idempotency_key),
     CONSTRAINT ck_usage_txn_service_type CHECK (service_type IN (N'E', N'W')),
-    CONSTRAINT ck_usage_txn_status CHECK (status IN (N'CALCULATED', N'HELD', N'QUEUED', N'DELIVERED', N'FAILED', N'SUPERSEDED')),
+    CONSTRAINT ck_usage_txn_status CHECK (status IN (N'CALCULATED', N'HELD', N'QUEUED', N'DELIVERED', N'FAILED', N'SUPERSEDED', N'BLOCKED')),
     CONSTRAINT ck_usage_txn_period CHECK (period_end >= period_start),
     CONSTRAINT fk_usage_txn_service_point_id FOREIGN KEY (service_point_id) REFERENCES mdm.service_point (id),
     CONSTRAINT fk_usage_txn_account_id FOREIGN KEY (account_id) REFERENCES mdm.account (id),
@@ -1422,7 +1422,7 @@ GO
 EXEC sys.sp_addextendedproperty N'MS_Description', N'Inclusive last local day.', N'SCHEMA', N'mdm', N'TABLE', N'usage_txn', N'COLUMN', N'period_end';
 GO
 
-EXEC sys.sp_addextendedproperty N'MS_Description', N'HELD = not eligible for billing; reasons in usage_issue.', N'SCHEMA', N'mdm', N'TABLE', N'usage_txn', N'COLUMN', N'status';
+EXEC sys.sp_addextendedproperty N'MS_Description', N'HELD = not eligible for billing; reasons in usage_issue. BLOCKED = the same period was already delivered (billing.redeliver_corrections = false).', N'SCHEMA', N'mdm', N'TABLE', N'usage_txn', N'COLUMN', N'status';
 GO
 
 EXEC sys.sp_addextendedproperty N'MS_Description', N'service point | period start | period end | version; sent to billing.', N'SCHEMA', N'mdm', N'TABLE', N'usage_txn', N'COLUMN', N'idempotency_key';
@@ -1454,7 +1454,7 @@ CREATE TABLE mdm.usage_issue (
     issue_code nvarchar(20) NOT NULL,
     message nvarchar(300) NOT NULL,
     CONSTRAINT pk_usage_issue PRIMARY KEY (id),
-    CONSTRAINT ck_usage_issue_issue_code CHECK (issue_code IN (N'MISSING', N'PENDING', N'ESTIMATED', N'NO_METER', N'NO_DATA')),
+    CONSTRAINT ck_usage_issue_issue_code CHECK (issue_code IN (N'MISSING', N'PENDING', N'ESTIMATED', N'NO_METER', N'NO_DATA', N'DELIVERED')),
     CONSTRAINT fk_usage_issue_usage_txn_id FOREIGN KEY (usage_txn_id) REFERENCES mdm.usage_txn (id)
 );
 GO

@@ -101,6 +101,61 @@ public sealed class ScenarioTests(MdmsFixture f)
     }
 
     [Fact]
+    public async Task U03b_prototype_master_data_rules_and_reprocess_after_install()
+    {
+        var ops = await f.ClientAsync("ops1");
+        // A new meter cannot start as INSTALLED (status follows installations).
+        var bad = await ops.PostAsJsonAsync("/api/v1/devices", new { device = new { meterNo = "EM700151", serialNo = "SN-EM700151", configCode = "ELEC-1P", manufacturer = "Acme", model = "M1", status = "INSTALLED" } });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        (await ops.PostAsJsonAsync("/api/v1/devices", new { device = new { meterNo = "EM700151", serialNo = "SN-EM700151", configCode = "ELEC-1P", manufacturer = "Acme", model = "M1" } })).EnsureSuccessStatusCode();
+        (await ops.PostAsJsonAsync("/api/v1/service-points", new { servicePoint = new { spNo = "SP-EM700151", serviceType = "E", districtCode = "D01", addressLine = "151 Street", tariffCode = "E-RES", accountNo = (string?)null, premiseClass = "R" } })).EnsureSuccessStatusCode();
+
+        // Readings arrive before the installation exists: DEV ok (meter known) but INST fails.
+        var day = new DateOnly(2026, 12, 5);
+        var (iv, reg) = f.ElecDay(day, 10);
+        await f.LandAsync("EM700151", day, iv, reg);
+        await f.RunWorkerAsync();
+
+        // Installation date in the future is refused.
+        var future = await ops.PostAsJsonAsync("/api/v1/installations", new { meterNo = "EM700151", spNo = "SP-EM700151", effectiveFromUtc = DateTime.UtcNow.AddDays(2) });
+        Assert.Equal(HttpStatusCode.BadRequest, future.StatusCode);
+        (await ops.PostAsJsonAsync("/api/v1/installations", new { meterNo = "EM700151", spNo = "SP-EM700151", effectiveFromUtc = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc), startRead = 0 })).EnsureSuccessStatusCode();
+
+        // The UI offers the meter's messages in error for reprocessing (INT: ing.view + ing.reprocess).
+        var intc = await f.ClientAsync("int");
+        var keys = await Json(await intc.GetAsync("/api/v1/ingestion/imd-in-error?meterNo=EM700151"));
+        Assert.True(keys.GetArrayLength() >= 1);
+        var n = await Json(await intc.PostAsJsonAsync("/api/v1/ingestion/reprocess", new { messages = keys, reason = "meter installed" }));
+        Assert.True(n.GetInt32() >= 1);
+        await f.RunWorkerAsync();
+        Assert.Equal(0, (await Json(await intc.GetAsync("/api/v1/ingestion/imd-in-error?meterNo=EM700151"))).GetArrayLength());
+
+        // An installed service point must stay ACTIVE.
+        var sp = (await Json(await ops.GetAsync("/api/v1/service-points?q=sp-em700151"))).GetProperty("items")[0];
+        var deactivate = await ops.PutAsJsonAsync($"/api/v1/service-points/{sp.GetProperty("id").GetInt64()}", new { servicePoint = new { spNo = "SP-EM700151", serviceType = "E", districtCode = "D01", addressLine = "151 Street", tariffCode = "E-RES", accountNo = (string?)null, premiseClass = "R", status = "INACTIVE" }, rowVersion = sp.GetProperty("rowVersion").GetInt32() });
+        Assert.Equal(HttpStatusCode.BadRequest, deactivate.StatusCode);
+
+        // Lists: SP found by its meter and filtered by status; installation search by state; removal in the future refused.
+        var byMeter = await Json(await ops.GetAsync("/api/v1/service-points?q=em700151&status=ACTIVE"));
+        Assert.Equal("SP-EM700151", byMeter.GetProperty("items")[0].GetProperty("spNo").GetString());
+        var current = await Json(await ops.GetAsync("/api/v1/installations/search?state=current&q=em700151"));
+        Assert.Equal(1, current.GetProperty("total").GetInt64());
+        var instId = current.GetProperty("items")[0].GetProperty("id").GetInt64();
+        var removeFuture = await ops.PostAsJsonAsync($"/api/v1/installations/{instId}/remove", new { effectiveToUtc = DateTime.UtcNow.AddDays(3), reason = "x" });
+        Assert.Equal(HttpStatusCode.BadRequest, removeFuture.StatusCode);
+        Assert.Equal(0, (await Json(await ops.GetAsync("/api/v1/installations/search?state=ended&q=em700151"))).GetProperty("total").GetInt64());
+
+        // Daily values carry edited / rejected counts for the quality-coloured chart.
+        var dev = (await Json(await ops.GetAsync("/api/v1/devices?q=em700151"))).GetProperty("items")[0];
+        var detail = await Json(await ops.GetAsync($"/api/v1/devices/{dev.GetProperty("id").GetInt64()}"));
+        var mcId = detail.GetProperty("channels").EnumerateArray().Single(c => c.GetProperty("channelCode").GetString() == "E_AI").GetProperty("id").GetInt64();
+        var dqa = await f.ClientAsync("dqa");
+        var daily = await Json(await dqa.GetAsync($"/api/v1/measurements/{mcId}/daily?from=2026-12-01&to=2026-12-06"));
+        Assert.True(daily[0].TryGetProperty("editedCount", out _));
+        Assert.Equal("FINAL", daily[0].GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task U04_unknown_meter_and_duplicate_have_distinct_outcomes_then_reprocess_succeeds()
     {
         var day = new DateOnly(2026, 12, 2);
@@ -133,6 +188,72 @@ public sealed class ScenarioTests(MdmsFixture f)
         Assert.All(md.GetProperty("items").EnumerateArray(), x => Assert.Equal("FINAL", x.GetProperty("status").GetString()));
         var excAfter = await Json(await adm.GetAsync("/api/v1/exceptions?meterNo=EM799999&ruleCode=DEV"));
         Assert.Equal("RESOLVED", excAfter.GetProperty("items")[0].GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task U04b_same_content_under_a_new_message_id_is_duplicate_content_and_changed_content_supersedes()
+    {
+        var ops = await f.ClientAsync("ops1");
+        await f.ProvisionMeterAsync(ops, "EM700251");
+        var adm = await f.ClientAsync("adm");
+        var day = new DateOnly(2026, 12, 2);
+
+        // Held day: 10 missing intervals > maxEst 8
+        var (held, heldReg) = f.ElecDay(day, 100, i => i is >= 20 and < 30 ? null : 0.25m);
+        await f.LandAsync("EM700251", day, held, heldReg);
+        await f.RunWorkerAsync();
+        var miss = await Json(await adm.GetAsync("/api/v1/exceptions?meterNo=EM700251&ruleCode=MISS"));
+        Assert.Equal("OPEN", miss.GetProperty("items")[0].GetProperty("status").GetString());
+
+        // Same content, new message ID: duplicate content, no new version
+        await f.LandAsync("EM700251", day, held, heldReg);
+        await f.RunWorkerAsync();
+        var md = await Json(await adm.GetAsync("/api/v1/measurements?meterNo=EM700251&size=100"));
+        Assert.All(md.GetProperty("items").EnumerateArray(), x => Assert.Equal(1, x.GetProperty("versionNo").GetInt32()));
+        var imd = await Json(await adm.GetAsync("/api/v1/ingestion/imd?meterNo=EM700251&size=100"));
+        Assert.Equal(3, imd.GetProperty("items").EnumerateArray().Count(x => x.GetProperty("status").GetString() == "DUPLICATE"));
+
+        // Changed content, new message ID: new version, day final, the superseded MISS exception closes
+        var (full, fullReg) = f.ElecDay(day, 100);
+        await f.LandAsync("EM700251", day, full, fullReg);
+        await f.RunWorkerAsync();
+        md = await Json(await adm.GetAsync("/api/v1/measurements?meterNo=EM700251&size=100"));
+        var ai = md.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("channelCode").GetString() == "E_AI");
+        Assert.Equal(2, ai.GetProperty("versionNo").GetInt32());
+        Assert.Equal("FINAL", ai.GetProperty("status").GetString());
+        miss = await Json(await adm.GetAsync("/api/v1/exceptions?meterNo=EM700251&ruleCode=MISS"));
+        Assert.Equal("RESOLVED", miss.GetProperty("items")[0].GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Overview_search_follows_permissions_and_pii_and_dashboard_has_prototype_kpis()
+    {
+        var ops = await f.ClientAsync("ops1");
+        await f.ProvisionMeterAsync(ops, "EM709901");
+        var day = new DateOnly(2026, 12, 3);
+        var (iv, reg) = f.ElecDay(day, 10, i => i == 50 ? null : 0.25m);
+        await f.LandAsync("EM709901", day, iv, reg);
+        await f.RunWorkerAsync();
+
+        var adm = await f.ClientAsync("adm");
+        var hit = await Json(await adm.GetAsync("/api/v1/search?q=em7099"));
+        Assert.Contains(hit.GetProperty("meters").EnumerateArray(), m => m.GetProperty("title").GetString() == "EM709901");
+        var sp = hit.GetProperty("servicePoints").EnumerateArray().Single(x => x.GetProperty("title").GetString() == "SP-EM709901");
+        Assert.NotNull(sp.GetProperty("detail").GetString());
+        Assert.NotEmpty(hit.GetProperty("imd").EnumerateArray());
+        Assert.Matches(@"^\d+\|2026-12-03$", hit.GetProperty("imd")[0].GetProperty("key").GetString()!);
+
+        // BIL may not view exceptions or IMD: those categories come back empty, never forbidden.
+        var bil = await f.ClientAsync("bil");
+        var bilHit = await Json(await bil.GetAsync("/api/v1/search?q=em7099"));
+        Assert.Empty(bilHit.GetProperty("imd").EnumerateArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await adm.GetAsync("/api/v1/search?q=x")).StatusCode);
+
+        var dash = await Json(await adm.GetAsync("/api/v1/dashboard?days=30"));
+        Assert.Equal(31, dash.GetProperty("trend").GetArrayLength());
+        Assert.Equal(JsonValueKind.Array, dash.GetProperty("openByRule").ValueKind);
+        Assert.Equal(JsonValueKind.Array, dash.GetProperty("districtsYesterday").ValueKind);
+        Assert.True(dash.GetProperty("openErrors").GetInt64() + dash.GetProperty("openWarnings").GetInt64() == dash.GetProperty("openExceptions").GetInt64());
     }
 
     [Fact]
@@ -204,7 +325,8 @@ public sealed class ScenarioTests(MdmsFixture f)
         var exc = await Json(await adm.GetAsync("/api/v1/exceptions?meterNo=EM700401&size=100"));
         var rules = exc.GetProperty("items").EnumerateArray().Select(x => (x.GetProperty("ruleCode").GetString(), x.GetProperty("readDate").GetString())).ToList();
         Assert.Contains(("SPK", "2026-11-30"), rules);
-        Assert.Contains(("MISS", "2026-11-30"), rules);
+        // 1 spike + 3 missing = 4 <= maxEst 8: estimated silently (warnOnEst 0, prototype semantics); 21 missing > 8: held.
+        Assert.DoesNotContain(("MISS", "2026-11-30"), rules);
         Assert.Contains(("MISS", "2026-12-01"), rules);
         Assert.Contains(("UOM", "2026-12-03"), rules);
         var days = await Json(await adm.GetAsync("/api/v1/measurements?meterNo=EM700401&size=100"));
@@ -216,6 +338,10 @@ public sealed class ScenarioTests(MdmsFixture f)
         var detail = await Json(await adm.GetAsync($"/api/v1/measurements/{held.GetProperty("mcId").GetInt64()}/2026-12-01"));
         Assert.Equal(JsonValueKind.Null, detail.GetProperty("intervals")[15].GetProperty("value").ValueKind); // missing is not zero
         Assert.Equal("P", detail.GetProperty("intervals")[15].GetProperty("quality").GetString());
+        var estimated = days.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("readDate").GetString() == "2026-11-30" && x.GetProperty("channelCode").GetString() == "E_AI");
+        var estDetail = await Json(await adm.GetAsync($"/api/v1/measurements/{estimated.GetProperty("mcId").GetInt64()}/2026-11-30"));
+        Assert.Equal("E", estDetail.GetProperty("intervals")[9].GetProperty("quality").GetString()); // spike replaced
+        Assert.Equal("E", estDetail.GetProperty("intervals")[41].GetProperty("quality").GetString()); // gap filled
 
         // Register decrease
         var day4 = new DateOnly(2026, 12, 4);
@@ -224,6 +350,84 @@ public sealed class ScenarioTests(MdmsFixture f)
         await f.RunWorkerAsync();
         var reg4 = await Json(await adm.GetAsync("/api/v1/exceptions?meterNo=EM700401&ruleCode=REG"));
         Assert.Equal(1, reg4.GetProperty("total").GetInt64());
+    }
+
+    [Fact]
+    public async Task C3_accept_reject_method_estimation_missing_list_imd_detail_resolutions_and_scenario_trial()
+    {
+        var ops = await f.ClientAsync("ops1");
+        await f.ProvisionMeterAsync(ops, "EM700901");
+        var dqa = await f.ClientAsync("dqa");
+        async Task<(long Mc, short V)> Day(string date)
+        {
+            var days = await Json(await dqa.GetAsync($"/api/v1/measurements?meterNo=EM700901&from={date}&to={date}&channel=primary"));
+            var ai = days.GetProperty("items")[0];
+            return (ai.GetProperty("mcId").GetInt64(), ai.GetProperty("versionNo").GetInt16());
+        }
+
+        // Two held days (10 missing) and a register decrease day.
+        for (var d = 6; d <= 7; d++)
+        {
+            var (iv, reg) = f.ElecDay(new DateOnly(2026, 12, d), 100, i => i is >= 30 and < 40 ? null : 0.25m);
+            await f.LandAsync("EM700901", new DateOnly(2026, 12, d), iv, reg);
+        }
+
+        await f.RunWorkerAsync();
+
+        // Missing list: an installed channel-day with nothing received (12-08).
+        var missing = await Json(await dqa.GetAsync("/api/v1/measurements?meterNo=EM700901&from=2026-12-08&to=2026-12-08&status=MISSING&channel=primary"));
+        Assert.Equal("MISSING", missing.GetProperty("items")[0].GetProperty("status").GetString());
+
+        // Accept as is is refused while values are missing; estimation with an explicit method finalises the day.
+        var (mc6, v6) = await Day("2026-12-06");
+        var refuse = await dqa.PostAsJsonAsync($"/api/v1/measurements/{mc6}/2026-12-06/accept", new { versionNo = v6, note = "x" });
+        Assert.Equal(HttpStatusCode.Conflict, refuse.StatusCode);
+        var v6b = (await Json(await dqa.PostAsJsonAsync($"/api/v1/measurements/{mc6}/2026-12-06/estimate", new { versionNo = v6, reason = "hist", method = "HIST" }))).GetInt16();
+        var det6 = await Json(await dqa.GetAsync($"/api/v1/measurements/{mc6}/2026-12-06"));
+        Assert.Equal("FINAL", det6.GetProperty("day").GetProperty("status").GetString());
+        Assert.Contains(det6.GetProperty("history").EnumerateArray(), h => h.GetProperty("estMethod").GetString() == "HIST");
+        Assert.Equal(v6 + 1, v6b);
+
+        // NO_ACTION is refused while held; REJECTED rejects the whole day and resolves its exceptions.
+        var (mc7, v7) = await Day("2026-12-07");
+        var exc = (await Json(await dqa.GetAsync("/api/v1/exceptions?meterNo=EM700901&ruleCode=MISS&openOnly=true"))).GetProperty("items")[0];
+        var noAction = await dqa.PostAsJsonAsync($"/api/v1/exceptions/{exc.GetProperty("id").GetInt64()}/actions", new { rowVersion = exc.GetProperty("rowVersion").GetInt32(), action = "RESOLVE", resolution = "NO_ACTION" });
+        Assert.Equal(HttpStatusCode.Conflict, noAction.StatusCode);
+        Assert.Equal("data_held", await Code(noAction));
+        Assert.Equal("RESOLVED", (await Json(await dqa.PostAsJsonAsync($"/api/v1/exceptions/{exc.GetProperty("id").GetInt64()}/actions", new { rowVersion = exc.GetProperty("rowVersion").GetInt32(), action = "RESOLVE", resolution = "REJECTED", note = "Meter fault" }))).GetString());
+        var det7 = await Json(await dqa.GetAsync($"/api/v1/measurements/{mc7}/2026-12-07"));
+        Assert.Equal("REJECTED", det7.GetProperty("day").GetProperty("status").GetString());
+        Assert.All(det7.GetProperty("intervals").EnumerateArray(), i => Assert.Equal("R", i.GetProperty("quality").GetString()));
+        Assert.Equal(v7 + 1, det7.GetProperty("day").GetProperty("versionNo").GetInt16());
+
+        // IMD detail with raw payload and history; today's counters; exception list filters.
+        var intc = await f.ClientAsync("int");
+        var imd = (await Json(await intc.GetAsync("/api/v1/ingestion/imd?meterNo=EM700901&size=10"))).GetProperty("items").EnumerateArray().First(x => x.GetProperty("channelCode").GetString() == "E_AI");
+        var imdDetail = await Json(await intc.GetAsync($"/api/v1/ingestion/imd/{imd.GetProperty("id").GetInt64()}/{imd.GetProperty("readDate").GetString()}"));
+        Assert.True(imdDetail.GetProperty("raw").GetArrayLength() >= 92);
+        Assert.Equal(JsonValueKind.Null, imdDetail.GetProperty("raw")[30].GetProperty("value").ValueKind);
+        Assert.True(imdDetail.GetProperty("history").GetArrayLength() >= 1);
+        var today = await Json(await intc.GetAsync("/api/v1/ingestion/today"));
+        Assert.Equal(JsonValueKind.Array, today.GetProperty("outcomes").ValueKind);
+        var mine = await Json(await dqa.GetAsync("/api/v1/exceptions?assignedTo=me&serviceType=E"));
+        Assert.Equal(JsonValueKind.Array, mine.GetProperty("items").ValueKind);
+
+        // Assignees = users whose roles hold exc.work; "reject at source" needs a note.
+        var assignees = await Json(await dqa.GetAsync("/api/v1/exceptions/assignees"));
+        Assert.Contains(assignees.EnumerateArray(), a => a.GetProperty("username").GetString() == "dqa");
+        Assert.DoesNotContain(assignees.EnumerateArray(), a => a.GetProperty("username").GetString() == "bil");
+        var atSource = await dqa.PostAsJsonAsync($"/api/v1/exceptions/{exc.GetProperty("id").GetInt64()}/actions", new { rowVersion = 1, action = "RESOLVE", resolution = "REJECTED_AT_SOURCE" });
+        Assert.Equal(HttpStatusCode.BadRequest, atSource.StatusCode);
+
+        // Scenario trial on the active rule set (nothing persisted).
+        var sets = await Json(await dqa.GetAsync("/api/v1/vee/rule-sets"));
+        var active = sets.EnumerateArray().First(x => x.GetProperty("status").GetString() == "ACTIVE").GetProperty("id").GetInt64();
+        var spike = await Json(await dqa.PostAsJsonAsync($"/api/v1/vee/rule-sets/{active}/test", new { meterNo = "EM700901", date = "2026-12-09", scenario = "spike" }));
+        var ch = spike.GetProperty("channels")[0];
+        Assert.Contains(ch.GetProperty("trace").EnumerateArray(), t => t.GetProperty("ruleCode").GetString() == "SPK" && t.GetProperty("outcome").GetString() == "flagged");
+        var uom = await Json(await dqa.PostAsJsonAsync($"/api/v1/vee/rule-sets/{active}/test", new { meterNo = "EM700901", date = "2026-12-09", scenario = "uom" }));
+        Assert.Equal("REJECTED", uom.GetProperty("channels")[0].GetProperty("outcome").GetString());
+        Assert.False(spike.GetProperty("persisted").GetBoolean());
     }
 
     [Fact]
@@ -412,6 +616,19 @@ public sealed class ScenarioTests(MdmsFixture f)
         await f.RunWorkerAsync(1);
         var versions = await Json(await client.GetAsync("/api/v1/usage?spNo=SP-EM700801&size=50"));
         Assert.Equal(2, versions.GetProperty("total").GetInt64()); // the HELD one and the delivered one
+
+        // Changed data for a delivered period: a new version is calculated but its delivery is BLOCKED
+        // (billing.redeliver_corrections = false, prototype idempotency rule, PROPOSED Q-06).
+        var (corr, corrReg) = f.ElecDay(new DateOnly(2026, 12, 9), 24, _ => 0.3m);
+        await f.LandAsync("EM700801", new DateOnly(2026, 12, 9), corr, corrReg);
+        await f.RunWorkerAsync();
+        await Json(await client.PostAsJsonAsync("/api/v1/usage/requests", new { spNo = "SP-EM700801", periodStart = "2026-12-08", periodEnd = "2026-12-10" }));
+        await f.RunWorkerAsync(1);
+        var blocked = await Json(await client.GetAsync("/api/v1/usage?spNo=SP-EM700801&status=BLOCKED"));
+        var blockedId = blocked.GetProperty("items")[0].GetProperty("id").GetInt64();
+        var blockedDetail = await Json(await client.GetAsync($"/api/v1/usage/{blockedId}"));
+        Assert.Contains(blockedDetail.GetProperty("issues").EnumerateArray(), i => i.GetProperty("issueCode").GetString() == "DELIVERED");
+        Assert.Equal(0, blockedDetail.GetProperty("deliveries").GetArrayLength());
     }
 
     [Fact]
@@ -508,6 +725,12 @@ public sealed class ScenarioTests(MdmsFixture f)
         Assert.Equal(1, third.GetProperty("job").GetProperty("createdRows").GetInt32());
         var again = await Upload(ops, "accounts.xlsx", xlsx, "ACCOUNT");
         Assert.Equal(1, again.GetProperty("job").GetProperty("unchangedRows").GetInt32());
+
+        // The HES simulator master-data export layout (alias device_config_code, extra columns, no firmware) is accepted.
+        var sim = "meter_no,service_type,device_config_code,manufacturer,model,serial_no,status\r\nEM600050,E,ELEC-1P,Acme,M1,SN-EM600050,IN_STOCK\r\n";
+        var simJob = await Upload(ops, "devices.csv", Encoding.UTF8.GetBytes(sim), "DEVICE");
+        Assert.Equal("DONE", simJob.GetProperty("job").GetProperty("status").GetString());
+        Assert.Equal(1, simJob.GetProperty("job").GetProperty("createdRows").GetInt32());
     }
 
     [Fact]

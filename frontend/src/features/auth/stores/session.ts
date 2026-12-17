@@ -3,43 +3,97 @@ import { computed, ref, shallowRef } from 'vue';
 import { can } from '@/shared/auth/capabilities';
 import type { PermissionCode } from '@/shared/auth/permissions';
 import type { MdmsApi } from '@/shared/api/MdmsApi';
-import type { AuthConfig, SessionUser } from '@/shared/api/types';
-import { applyDocumentLocale, type LocaleCode } from '@/shared/i18n';
+import type { AuthConfig, MeResponse, TokenResponse } from '@/shared/api/types';
+import { applyDocumentLocale, i18n, isLocaleCode, type LocaleCode } from '@/shared/i18n';
+import { oidcLogoutUrl, refreshOidcTokens, type OidcTokens } from '../oidc';
 
-/** Access token kept in memory only (prior-build guidance). Never persist raw tokens by default. */
+export const DEFAULT_TIME_ZONE = 'Africa/Cairo';
+
+/**
+ * Session: access and refresh tokens are kept in memory only (never persisted). The access token is refreshed one
+ * minute before it expires; a failed refresh ends the session. In None (demo) mode there are no tokens.
+ */
 export const useSessionStore = defineStore('session', () => {
-  const user = ref<SessionUser | null>(null);
+  const user = ref<MeResponse | null>(null);
   const accessToken = ref<string | null>(null);
+  const refreshToken = ref<string | null>(null);
   const expiresAtUtc = ref<string | null>(null);
   const authConfig = shallowRef<AuthConfig | null>(null);
   const bootstrapped = ref(false);
   const localeOverride = ref<string | null>(null);
+  const idToken = ref<string | null>(null);
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
   const isAuthenticated = computed(() => user.value !== null);
   const permissions = computed(() => user.value?.permissions ?? []);
-  const timeZone = computed(() => user.value?.timeZone ?? 'Africa/Cairo');
-  const locale = computed(
-    () => localeOverride.value ?? user.value?.locale ?? 'en',
-  );
+  const timeZone = computed(() => user.value?.timeZone || DEFAULT_TIME_ZONE);
+  const locale = computed(() => localeOverride.value ?? user.value?.locale ?? 'en');
+  const authMode = computed(() => authConfig.value?.mode ?? 'Jwt');
 
   function hasCapability(required?: PermissionCode | PermissionCode[]): boolean {
     return can(permissions.value, required);
   }
 
   function applyLocale(code: string): void {
-    localeOverride.value = code;
-    applyDocumentLocale(code);
+    const next = isLocaleCode(code) ? code : 'en';
+    localeOverride.value = next;
+    i18n.global.locale.value = next;
+    applyDocumentLocale(next);
     try {
-      localStorage.setItem('mdms.locale', code);
+      localStorage.setItem('mdms.locale', next);
     } catch {
-      /* ignore quota / private mode */
+      /* private mode */
     }
   }
 
   function clearSession(): void {
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = undefined;
     user.value = null;
     accessToken.value = null;
+    refreshToken.value = null;
     expiresAtUtc.value = null;
+  }
+
+  function acceptTokens(api: MdmsApi, t: TokenResponse): void {
+    accessToken.value = t.accessToken;
+    refreshToken.value = t.refreshToken;
+    expiresAtUtc.value = t.expiresAtUtc;
+    user.value = t.user;
+    if (refreshTimer) clearTimeout(refreshTimer);
+    const due = new Date(t.expiresAtUtc).getTime() - Date.now() - 60_000;
+    refreshTimer = setTimeout(() => void refresh(api), Math.max(5_000, due));
+  }
+
+  async function refresh(api: MdmsApi): Promise<boolean> {
+    if (!refreshToken.value) return false;
+    try {
+      if (authMode.value === 'Oidc') await acceptOidc(api, await refreshOidcTokens(refreshToken.value), false);
+      else acceptTokens(api, await api.refresh(refreshToken.value));
+      return true;
+    } catch {
+      clearSession();
+      return false;
+    }
+  }
+
+  /** OIDC: the identity provider's access token is the API bearer token; the user comes from /auth/me. */
+  async function acceptOidc(api: MdmsApi, t: OidcTokens, loadUser = true): Promise<void> {
+    accessToken.value = t.accessToken;
+    refreshToken.value = t.refreshToken;
+    idToken.value = t.idToken ?? idToken.value;
+    expiresAtUtc.value = t.expiresAtUtc;
+    if (loadUser) user.value = await api.getMe();
+    if (refreshTimer) clearTimeout(refreshTimer);
+    if (t.refreshToken) {
+      const due = new Date(t.expiresAtUtc).getTime() - Date.now() - 30_000;
+      refreshTimer = setTimeout(() => void refresh(api), Math.max(5_000, due));
+    }
+  }
+
+  async function signInOidc(api: MdmsApi, tokens: OidcTokens): Promise<void> {
+    await acceptOidc(api, tokens);
+    if (user.value) applyLocale(localeOverride.value ?? user.value.locale);
   }
 
   async function loadAuthConfig(api: MdmsApi): Promise<AuthConfig> {
@@ -48,42 +102,44 @@ export const useSessionStore = defineStore('session', () => {
     return cfg;
   }
 
-  async function signIn(
-    api: MdmsApi,
-    username: string,
-    password: string,
-  ): Promise<void> {
+  async function signIn(api: MdmsApi, username: string, password: string): Promise<void> {
     const result = await api.login({ username, password });
-    accessToken.value = result.accessToken;
-    expiresAtUtc.value = result.expiresAtUtc;
-    user.value = result.user;
-    applyLocale(result.user.locale);
+    acceptTokens(api, result);
+    applyLocale(localeOverride.value ?? result.user.locale);
   }
 
-  async function signOut(api: MdmsApi): Promise<void> {
+  /** None (demo) mode: the API resolves the demo user without a token. */
+  async function signInDemo(api: MdmsApi): Promise<void> {
+    user.value = await api.getMe();
+    applyLocale(localeOverride.value ?? user.value.locale);
+  }
+
+  /** Ends the session. Returns the identity provider's logout URL in OIDC mode (the caller navigates to it). */
+  async function signOut(api: MdmsApi): Promise<string | null> {
+    const logoutUrl = authMode.value === 'Oidc' ? oidcLogoutUrl(idToken.value) : null;
     try {
-      await api.logout();
+      if (authMode.value === 'Jwt') await api.logout(refreshToken.value);
+    } catch {
+      /* the local session ends anyway */
     } finally {
       clearSession();
+      idToken.value = null;
     }
+    return logoutUrl;
   }
 
   async function refreshMe(api: MdmsApi): Promise<void> {
-    if (!accessToken.value && authConfig.value?.mode !== 'None') {
+    if (!accessToken.value && authMode.value !== 'None') {
       clearSession();
       return;
     }
     user.value = await api.getMe();
-    applyLocale(user.value.locale);
   }
 
   function hydrateLocalePreference(): void {
     try {
       const stored = localStorage.getItem('mdms.locale');
-      if (stored) {
-        localeOverride.value = stored;
-        applyDocumentLocale(stored);
-      }
+      if (stored) applyLocale(stored);
     } catch {
       /* ignore */
     }
@@ -93,9 +149,10 @@ export const useSessionStore = defineStore('session', () => {
     applyLocale(code);
     if (user.value) {
       try {
-        user.value = await api.setMyLocale(code);
+        await api.setMyLocale(code);
+        user.value = { ...user.value, locale: code };
       } catch {
-        /* local preference already applied; server sync optional until contract verified */
+        /* local preference already applied */
       }
     }
   }
@@ -103,8 +160,10 @@ export const useSessionStore = defineStore('session', () => {
   return {
     user,
     accessToken,
+    refreshToken,
     expiresAtUtc,
     authConfig,
+    authMode,
     bootstrapped,
     isAuthenticated,
     permissions,
@@ -115,7 +174,10 @@ export const useSessionStore = defineStore('session', () => {
     clearSession,
     loadAuthConfig,
     signIn,
+    signInDemo,
+    signInOidc,
     signOut,
+    refresh,
     refreshMe,
     hydrateLocalePreference,
     setLocale,

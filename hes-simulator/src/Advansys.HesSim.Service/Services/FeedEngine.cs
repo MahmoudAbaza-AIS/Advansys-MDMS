@@ -12,7 +12,9 @@ public sealed class FeedEngine : BackgroundService
     private readonly SimContext ctx;
     private readonly ILogger<FeedEngine> logger;
     private readonly object gate = new();
+    private readonly SemaphoreSlim planGate = new(1, 1);
     private readonly Queue<SimMeter> plan = new();
+    private int extraIndex;
     private readonly List<(DateTime DueUtc, LandingMessage Message)> delayed = [];
     private DateOnly? planDate;
     private int commissionedToday;
@@ -82,6 +84,59 @@ public sealed class FeedEngine : BackgroundService
 
     /// <summary>Runs one feed step: plan the day, send what the rate allows, commission due meters. Public for tests.</summary>
     public async Task<int> StepAsync(CancellationToken ct)
+    {
+        await this.planGate.WaitAsync(ct);
+        try
+        {
+            return await this.StepCoreAsync(ct);
+        }
+        finally
+        {
+            this.planGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Sends <paramref name="count"/> messages for the collecting day immediately (control page "Send now"), with the current
+    /// defect settings. Takes the next meters of today's plan; when the plan is empty it cycles through the fleet.
+    /// </summary>
+    public async Task<int> SendNowAsync(int count, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, 500);
+        await this.planGate.WaitAsync(ct);
+        try
+        {
+            var now = this.ctx.UtcNow;
+            var settings = this.ctx.State.Settings;
+            var collect = this.ctx.LocalToday.AddDays(-1);
+            if (this.planDate != collect)
+            {
+                await this.PlanAsync(collect, settings, ct);
+            }
+
+            var batch = new List<LandingMessage>();
+            var events = new List<DeviceEventRow>();
+            var fleet = this.ctx.Fleet.All;
+            for (var i = 0; i < count && fleet.Count > 0; i++)
+            {
+                var meter = this.plan.Count > 0 ? this.plan.Dequeue() : fleet[this.extraIndex++ % fleet.Count];
+                var produced = this.ctx.Factory.Produce(meter, collect, now, settings.DefectPercent, settings.DefectTypes, settings.CorrectionPercent, settings.EventsPerMeterPerDay, false);
+                batch.AddRange(produced.Messages);
+                events.AddRange(produced.Events);
+            }
+
+            await this.ctx.DeliverAsync(batch, events, "send-now", ct);
+            this.ctx.State.RemainingToday = this.plan.Count + this.delayed.Count;
+            return batch.Count;
+        }
+        finally
+        {
+            this.planGate.Release();
+        }
+    }
+
+    private async Task<int> StepCoreAsync(CancellationToken ct)
     {
         var now = this.ctx.UtcNow;
         var settings = this.ctx.State.Settings;

@@ -377,7 +377,7 @@ Reporting access: Full.
 | updated_by | text(64) | yes |  |  |  |
 | updated_at_utc | timestamp UTC | yes |  |  |  |
 
-Seed rows: 8.
+Seed rows: 9.
 
 ### mdm.retention_policy
 
@@ -908,7 +908,7 @@ Reporting access: Full.
 | assigned_to_user_id | bigint | yes |  | FK mdm.app_user |  |
 | rule_set_version | int | yes |  |  |  |
 | resolved_at_utc | timestamp UTC | yes |  |  |  |
-| resolution_code | code(20) | yes |  |  | Values: ESTIMATED, EDITED, ACCEPTED, REPROCESSED, WAIVED, NO_ACTION. |
+| resolution_code | code(20) | yes |  |  | Values: ESTIMATED, EDITED, ACCEPTED, REPROCESSED, WAIVED, NO_ACTION, REJECTED, REJECTED_AT_SOURCE. |
 | resolution_note | text(1000) | yes |  |  |  |
 | corr_id | text(40) | yes |  |  |  |
 | created_at_utc | timestamp UTC | no | now (UTC) |  | When the row was created (UTC). |
@@ -1049,7 +1049,7 @@ Reporting access: Full.
 | service_type | code(1) | no |  |  | Values: E, W. |
 | period_start | date | no |  |  |  |
 | period_end | date | no |  |  | Inclusive last local day. |
-| status | code(16) | no | CALCULATED |  | HELD = not eligible for billing; reasons in usage_issue. Values: CALCULATED, HELD, QUEUED, DELIVERED, FAILED, SUPERSEDED. |
+| status | code(16) | no | CALCULATED |  | HELD = not eligible for billing; reasons in usage_issue. BLOCKED = the same period was already delivered (billing.redeliver_corrections = false). Values: CALCULATED, HELD, QUEUED, DELIVERED, FAILED, SUPERSEDED, BLOCKED. |
 | idempotency_key | text(120) | no |  |  | service point \| period start \| period end \| version; sent to billing. |
 | version_no | smallint | no | 1 |  |  |
 | tou_schedule_id | bigint | yes |  | FK mdm.tou_schedule |  |
@@ -1096,7 +1096,7 @@ Reporting access: Full.
 | id | id | no |  | PK | Surrogate key. |
 | usage_txn_id | bigint | no |  | FK mdm.usage_txn |  |
 | issue_date | date | yes |  |  |  |
-| issue_code | code(20) | no |  |  | Values: MISSING, PENDING, ESTIMATED, NO_METER, NO_DATA. |
+| issue_code | code(20) | no |  |  | Values: MISSING, PENDING, ESTIMATED, NO_METER, NO_DATA, DELIVERED. |
 | message | text(300) | no |  |  |  |
 
 ### mdm.usage_txn_device

@@ -1,105 +1,95 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useSessionStore } from '@/features/auth/stores/session';
+import { getApi } from '@/shared/api/createApi';
+import AsyncState from '@/shared/components/AsyncState.vue';
+import ListPager from '@/shared/components/ListPager.vue';
 import PageHeader from '@/shared/components/PageHeader.vue';
-import StatusChip from '@/shared/components/StatusChip.vue';
-import { D1, HIST_END, QN, measurements as all } from '@/shared/static/fixtures';
+import { useAsync } from '@/shared/composables/useAsync';
+import { usePagedList } from '@/shared/composables/usePagedList';
+import { useDialogs } from '@/shared/dialogs/dialogs';
+import { addDays, formatDate, formatNumber, todayIn } from '@/shared/formatting/format';
+import { statusTone } from '@/shared/quality';
 
-const date = ref(D1);
-const q = ref('');
-const svc = ref('');
-const ch = ref('prim');
-const st = ref('');
-
-const rows = computed(() => {
-  let a = [...all];
-  if (svc.value) a = a.filter((r) => r.meter.startsWith(svc.value === 'E' ? 'EM' : 'WM'));
-  if (ch.value === 'prim') a = a.filter((r) => r.channel === 'KWH15' || r.channel === 'M3H');
-  else if (ch.value === 'reg') a = a.filter((r) => r.channel === 'KWH' || r.channel === 'M3');
-  if (st.value) a = a.filter((r) => r.st === st.value);
-  if (q.value) a = a.filter((r) => r.meter.toLowerCase().includes(q.value.toLowerCase()));
-  return a;
+/** Prototype Measurements (index.html 718-727) on GET /measurements (date, service, channel, status incl. Missing). */
+const { t, locale } = useI18n();
+const session = useSessionStore();
+const dialogs = useDialogs();
+const api = getApi();
+const d1 = addDays(todayIn(session.timeZone), -1);
+const list = usePagedList(
+  (q, s) => api.searchMeasurementsFull({ ...q, from: q.date || undefined, to: q.date || undefined }, s),
+  { q: '', date: d1, serviceType: '', channel: 'primary', status: '' },
+);
+const STATUSES = ['FINAL', 'PENDING', 'REJECTED', 'MISSING'];
+const summary = useAsync(async (s) => {
+  const f = list.filters;
+  const counts = await Promise.all(
+    STATUSES.map(async (st) => [st, (await api.searchMeasurementsFull({ from: f.date, to: f.date, serviceType: f.serviceType || undefined, channel: f.channel || undefined, status: st, size: 1 }, s)).total] as const),
+  );
+  return Object.fromEntries(counts) as Record<string, number>;
 });
+watch(() => [list.filters.date, list.filters.serviceType, list.filters.channel], () => void summary.load());
+watch(() => dialogs.stack.length, (n) => n === 0 && (list.load(), summary.load()));
 
-const cnt = computed(() => {
-  const o = { Final: 0, Pending: 0, Rejected: 0, Missing: 0 };
-  for (const r of all) {
-    if (r.st in o) o[r.st as keyof typeof o]++;
-  }
-  return o;
-});
+function open(m: { mcId: number; readDate: string; meterNo: string; channelCode: string }): void {
+  dialogs.open('measurement', `${m.mcId}|${m.readDate}`, `${m.meterNo} · ${m.channelCode} · ${formatDate(m.readDate, locale.value)}`);
+}
 </script>
 
 <template>
-  <PageHeader
-    title="Measurements"
-    :context="`Final measurements by meter, channel and day, with value, unit, source and quality. Days up to ${HIST_END} come from the historical load; later days come from ingestion.`"
-    :reqs="['FR-MEAS-003', 'FR-MEAS-004', 'FR-VEE-006', 'FR-OPS-001', 'FR-OPS-002']"
-  />
-
-  <div class="filters">
-    <input v-model="date" type="date" aria-label="Measurement date" />
-    <input v-model="q" type="search" placeholder="Meter ID" />
-    <select v-model="svc" aria-label="Service">
-      <option value="">All services</option>
-      <option value="E">Electricity</option>
-      <option value="W">Water</option>
-    </select>
-    <select v-model="ch" aria-label="Channel">
-      <option value="prim">Main interval channel</option>
-      <option value="reg">Registers</option>
-      <option value="all">All channels</option>
-    </select>
-    <select v-model="st" aria-label="Status">
-      <option value="">All statuses</option>
-      <option value="Final">Final</option>
-      <option value="Pending">Pending (held)</option>
-      <option value="Rejected">Rejected</option>
-      <option value="Missing">Missing</option>
-    </select>
-  </div>
-
-  <div class="row" style="margin-bottom: 10px">
-    <template v-for="(n, k) in cnt" :key="k">
-      <StatusChip :status="String(k)" />
-      <span class="sm" style="margin-right: 10px">{{ n }}</span>
-    </template>
-    <span class="sm mut">
-      Quality:
-      <template v-for="(label, code) in QN" :key="code">
-        <span class="q" :class="`q${code}`" :title="label">{{ code }}</span>
-        {{ label }} ·
-      </template>
+  <PageHeader :title="t('meas.title')" :context="t('meas.subtitle')" />
+  <div class="row wrap" style="gap: 8px; margin-bottom: 10px" data-testid="meas-summary">
+    <span class="sm mut">{{ t('meas.summary') }}:</span>
+    <button v-for="st in STATUSES" :key="st" type="button" class="chip" :class="[statusTone(st === 'MISSING' ? 'ERROR' : st), { on: list.filters.status === st }]" @click="list.filters.status = list.filters.status === st ? '' : st">
+      {{ t(`statusLabel.${st}`) }} {{ formatNumber(summary.data.value?.[st] ?? null, locale) }}
+    </button>
+    <span class="row sm" style="gap: 6px">
+      <i v-for="q in ['V', 'E', 'D', 'R', 'P']" :key="q" class="q" :class="`q${q}`" :title="t(`meter360.quality.${q}`)">{{ q }}</i>
     </span>
   </div>
-
-  <div class="scroll">
-    <table>
+  <div class="filters">
+    <input v-model="list.filters.date" type="date" :aria-label="t('meas.columns.date')" />
+    <input v-model="list.filters.q" type="search" :placeholder="t('list.text')" :aria-label="t('list.text')" />
+    <select v-model="list.filters.serviceType" :aria-label="t('field.serviceType')">
+      <option value="">{{ t('service.all') }}</option>
+      <option value="E">{{ t('service.E') }}</option>
+      <option value="W">{{ t('service.W') }}</option>
+    </select>
+    <select v-model="list.filters.channel" :aria-label="t('meas.columns.channel')">
+      <option value="primary">{{ t('meas.channel.primary') }}</option>
+      <option value="register">{{ t('meas.channel.register') }}</option>
+      <option value="all">{{ t('meas.channel.all') }}</option>
+    </select>
+  </div>
+  <AsyncState v-if="list.error.value" kind="error" :message="list.error.value.message || t(`errors.${list.error.value.kind}`)" :retry-label="t('errors.retry')" @retry="list.load()" />
+  <div v-else class="card scroll">
+    <table data-testid="meas-table">
       <thead>
-        <tr>
-          <th>Meter</th>
-          <th>Service point</th>
-          <th>Channel</th>
-          <th class="n">Value</th>
-          <th>Quality</th>
-          <th>Status</th>
-          <th class="n">Version</th>
-          <th>Source</th>
-        </tr>
+        <tr><th>{{ t('meas.columns.date') }}</th><th>{{ t('meas.columns.meter') }}</th><th>{{ t('meas.columns.channel') }}</th><th>{{ t('meas.columns.value') }}</th><th>{{ t('meas.columns.quality') }}</th><th>{{ t('meas.columns.status') }}</th><th>{{ t('meas.columns.version') }}</th></tr>
       </thead>
       <tbody>
-        <tr v-for="(r, i) in rows" :key="i" class="click">
-          <td class="nw"><b>{{ r.meter }}</b></td>
-          <td class="nw">{{ r.sp }}</td>
-          <td class="mono">{{ r.channel }}</td>
-          <td class="n" :class="{ mut: r.st === 'Missing' }">
-            {{ r.value }}{{ r.st !== 'Missing' ? ` ${r.uom}` : '' }}
+        <tr v-for="m in list.rows.value" :key="`${m.mcId}-${m.readDate}`" class="click" tabindex="0" @click="open(m)" @keydown.enter="open(m)">
+          <td>{{ formatDate(m.readDate, locale) }}</td>
+          <td class="mono"><bdi>{{ m.meterNo }}</bdi></td>
+          <td>{{ m.channelCode }}</td>
+          <td>{{ m.status === 'MISSING' ? '' : `${formatNumber(m.totalValue, locale, 3)} ${m.uomCode}` }}</td>
+          <td class="sm">
+            <template v-if="m.status !== 'MISSING'">
+              <i v-if="m.estimatedCount" class="q qE">E {{ m.estimatedCount }}</i>
+              <i v-if="m.editedCount" class="q qD">D {{ m.editedCount }}</i>
+              <i v-if="m.rejectedCount" class="q qR">R {{ m.rejectedCount }}</i>
+              <i v-if="m.missingCount" class="q qP">P {{ m.missingCount }}</i>
+              <i v-if="!m.estimatedCount && !m.editedCount && !m.rejectedCount && !m.missingCount" class="q qV">V</i>
+            </template>
           </td>
-          <td class="nw">{{ r.quality }}</td>
-          <td><StatusChip :status="r.st" /></td>
-          <td class="n">{{ r.ver }}</td>
-          <td class="sm mono">{{ r.source }}</td>
+          <td><span class="chip" :class="statusTone(m.status === 'MISSING' ? 'ERROR' : m.status)">{{ t(`statusLabel.${m.status}`, m.status) }}</span></td>
+          <td>{{ m.versionNo ? `v${m.versionNo}` : '' }}</td>
         </tr>
+        <tr v-if="!list.loading.value && list.rows.value.length === 0"><td colspan="7" class="mut">{{ t('states.noMatches') }}</td></tr>
       </tbody>
     </table>
+    <ListPager :page="list.page.value" :pages="list.pages.value" :total="list.total.value" :loading="list.loading.value" @go="list.go" />
   </div>
 </template>

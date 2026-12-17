@@ -1,9 +1,27 @@
 # Advansys MDMS
 
 Meter Data Management System for electricity and water, with a local HES simulator and a mock billing
-service for testing. **Status: milestone 1 in progress** — the database model (partial), SQL generation,
-PostgreSQL installation and the PostgreSQL data layer work; the API, worker, simulator, mock billing and
-web application are not built yet. See [docs/project/status.md](docs/project/status.md).
+service for testing.
+
+**Status (2026-12-16):** the code for all five hosts exists, builds, and passes its automated tests.
+The five hosts are the MDMS API (92 `/api/v1` endpoints), the worker (ingestion + VEE, HES events and
+commands, usage, billing delivery, housekeeping), the HES simulator with its Vue control page, mock billing,
+and the database layer (55 tables in schemas `hes` + `mdm`). The **Vue frontend is still a mock**: its screens
+read static fixtures and are not yet wired to the API. Compose currently starts only PostgreSQL. CI, the
+release ZIP and the Word document set are not done yet.
+See [docs/project/status.md](docs/project/status.md), [gap matrix](docs/project/gap-matrix.md) and
+[UI parity matrix](docs/frontend/ui-parity-matrix.md).
+
+## Repository layout
+| Folder | Responsibility |
+|---|---|
+| `backend/` | Domain, Application (CQRS, in-house mediator), Infrastructure, Api, Worker, MockBilling + tests |
+| `frontend/` | Vue 3 + TypeScript + Vite + Pinia + PrimeVue web app (mock-mode increment) |
+| `hes-simulator/` | .NET HES simulator service (writes schema `hes`) + Vue `control-ui` |
+| `database/` | Logical model `database/model/MdmsModel.cs`, generators, `dbtool`, generated SQL (never hand-edit) |
+| `shared/` | `Advansys.Data` plain ADO.NET dialect layer + PostgreSQL / SQL Server / Oracle / ODBC modules |
+| `deploy/` | Docker Compose (database today), local env generator, demo seed script |
+| `docs/` | Project control, ADRs, architecture, database docs, frontend docs, publish pack |
 
 ## Prerequisites
 - .NET SDK 10.0.300 (see `global.json`)
@@ -19,7 +37,7 @@ database/scripts/init-local-postgres.sh                                       # 
 ```
 The init script checks that generated SQL matches the model, installs it into the (empty) database in one
 transaction, creates the three runtime logins from `deploy/.env`, creates partitions for the last 40 and next
-14 days, and runs 35 verification checks (schemas, tables, seed data, role privileges, partitions).
+14 days, and runs the `dbtool verify` checks (schemas, tables, seed data, role privileges, partitions).
 
 ## Frontend (M4a — mock UI)
 ```bash
@@ -28,7 +46,7 @@ npm install
 npm run dev          # mock API; http://localhost:5173 — demo users ops/dqa/bil/int/aud/adm, password Password1!
 ```
 See [frontend/README.md](frontend/README.md) and [docs/frontend/implementation-status.md](docs/frontend/implementation-status.md).
-Real API mode (`npm run dev:api`) proxies to the .NET host; business endpoints are not implemented yet.
+Real API mode (`npm run dev:api`) proxies to the .NET host. The API endpoints exist, but the screens do not call them yet (only sign-in does).
 
 ## API documentation
 Run the API in Development (`dotnet run --project backend/src/Advansys.Mdms.Api`) and open <http://localhost:5237/docs>
@@ -40,6 +58,11 @@ Run the API in Development (`dotnet run --project backend/src/Advansys.Mdms.Api`
 dotnet test --project shared/tests/Advansys.Data.Tests
 dotnet test --project backend/tests/Advansys.Mdms.Domain.Tests
 dotnet test --project database/tests/Advansys.Mdms.Database.Tests   # needs Docker; starts a throwaway PostgreSQL 16
+dotnet test --project backend/tests/Advansys.Mdms.Integration.Tests  # needs Docker; end-to-end scenarios on a throwaway PostgreSQL
+dotnet test --project hes-simulator/tests/Advansys.HesSim.Tests
+dotnet test --project shared/tests/Advansys.Data.Odbc.Tests          # skipped unless MDMS_ODBC_* is set (shared/tests/odbc/run-odbc-tests.sh)
+(cd frontend && npm ci && npm run typecheck && npm run lint && npm test && npm run build)
+(cd hes-simulator/control-ui && npm ci && npm run build)       # builds the control page into the simulator wwwroot
 ```
 
 ## Changing the database
@@ -53,5 +76,5 @@ Commit the model and the regenerated files together. See [database/README.md](da
 ## Documentation
 - **Publish pack (local run evidence):** [ADV-MDMS-Local-Run-and-Publish-Pack.md](docs/ADV-MDMS-Local-Run-and-Publish-Pack.md)
 - Project control: [status](docs/project/status.md) · [traceability](docs/project/requirements-traceability.md) · [open decisions](docs/project/open-decisions.md) · [sources](docs/project/source-inventory.md)
-- Architecture: [ADRs](docs/adr/README.md) · [C4 (initial)](docs/architecture/c4-initial.md) · [data dictionary](docs/database/data-dictionary.md) · [ERD](docs/database/erd.md)
+- Architecture: [ADRs](docs/adr/README.md) · [C4 (initial)](docs/architecture/c4-initial.md) · [gap matrix](docs/project/gap-matrix.md) · [UI parity](docs/frontend/ui-parity-matrix.md) · [data dictionary](docs/database/data-dictionary.md) · [ERD](docs/database/erd.md)
 - [Technology inventory](docs/technical/technology-inventory.md)

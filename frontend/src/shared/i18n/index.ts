@@ -38,6 +38,10 @@ export const i18n = createI18n({
   fallbackWarn: import.meta.env.DEV,
 });
 
+export function isLocaleCode(value: string): value is LocaleCode {
+  return (LOCALE_CODES as readonly string[]).includes(value);
+}
+
 export function isRtl(locale: string): boolean {
   return RTL_LOCALES.has(locale);
 }

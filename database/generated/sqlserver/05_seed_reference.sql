@@ -155,7 +155,7 @@ SELECT N'ingest.max_attempts', N'5', N'INT', N'Claims after which a landing mess
 GO
 
 INSERT INTO mdm.app_setting (setting_key, setting_value, value_type, description)
-SELECT N'vee.max_estimate_gap', N'4', N'INT', N'PROPOSED (Q-07): longest run of missing/invalid intervals estimated automatically; longer runs are held.'
+SELECT N'vee.max_estimate_gap', N'4', N'INT', N'Informational only, not read by the engine: estimation limits are the MISS rule parameters maxEst and maxInterp of the active rule set (Q-07).'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.app_setting WHERE setting_key = N'vee.max_estimate_gap');
 GO
 
@@ -167,6 +167,11 @@ GO
 INSERT INTO mdm.app_setting (setting_key, setting_value, value_type, description)
 SELECT N'billing.allow_estimated', N'true', N'BOOL', N'PROPOSED (Q-06): whether estimated intervals may be billed.'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.app_setting WHERE setting_key = N'billing.allow_estimated');
+GO
+
+INSERT INTO mdm.app_setting (setting_key, setting_value, value_type, description)
+SELECT N'billing.redeliver_corrections', N'false', N'BOOL', N'PROPOSED (Q-06): false = once a period is delivered, a recalculated version of the same service point and period is BLOCKED (prototype idempotency rule); true = deliver it as a correction with its own versioned key.'
+ WHERE NOT EXISTS (SELECT 1 FROM mdm.app_setting WHERE setting_key = N'billing.redeliver_corrections');
 GO
 
 INSERT INTO mdm.app_setting (setting_key, setting_value, value_type, description)
@@ -770,56 +775,56 @@ SELECT 1, N'ACTIVE', N'Initial rule set. PROPOSED order and parameters (Q-07): f
 GO
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'DEV', N'Device and channel known', N'The meter and channel exist in MDMS.', 10, N'A', N'A', N'ERROR', 1, 1, 1, N'{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'DEV', N'Device and channel lookup', N'Incoming data must match a known meter and a measuring component of its configuration.', 10, N'A', N'A', N'ERROR', 1, 1, 1, N'{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1') AND rule_code = N'DEV');
 GO
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'INST', N'Installed on the day', N'The meter was installed at a service point on the local day.', 20, N'A', N'A', N'ERROR', 1, 1, 1, N'{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'INST', N'Active installation on measurement date', N'The meter must be installed at a service point on the measurement date (effective dating).', 20, N'A', N'A', N'ERROR', 1, 1, 1, N'{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1') AND rule_code = N'INST');
 GO
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'UOM', N'Unit matches channel', N'The unit of measure matches the channel definition.', 30, N'A', N'A', N'ERROR', 1, 1, 1, N'{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'UOM', N'Unit of measure match', N'The received unit must equal the channel unit.', 30, N'A', N'A', N'ERROR', 1, 0, 1, N'{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1') AND rule_code = N'UOM');
 GO
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'CNT', N'Interval count', N'The number of intervals matches the local day length (92/96/100 quarter-hours).', 40, N'A', N'I', N'ERROR', 1, 1, 1, N'{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'CNT', N'Interval count', N'An interval day must hold the expected number of intervals for the local day (92/96/100 quarter-hours).', 40, N'A', N'I', N'ERROR', 1, 0, 1, N'{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1') AND rule_code = N'CNT');
 GO
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'NEG', N'No negative values', N'Negative interval values are invalid.', 50, N'A', N'I', N'WARNING', 1, 0, 0, N'{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'NEG', N'Negative values', N'Negative interval consumption is invalid and is passed to estimation.', 50, N'A', N'I', N'WARNING', 1, 0, 0, N'{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1') AND rule_code = N'NEG');
 GO
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'SPK', N'Spike', N'An interval above factor x the recent average interval is invalid.', 60, N'A', N'I', N'WARNING', 1, 0, 0, N'{"factor": 10, "minAverage": 0.01, "historyDays": 7}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'SPK', N'Spike check', N'An interval above factor x the 7-day reference for the same interval is invalid.', 60, N'A', N'I', N'WARNING', 1, 0, 0, N'{"factor": 8, "historyDays": 7}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1') AND rule_code = N'SPK');
 GO
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'MISS', N'Missing intervals', N'Missing or invalid intervals are estimated when the longest gap is short, otherwise the day is held.', 70, N'A', N'I', N'ERROR', 1, 0, 0, N'{"maxEstimateGap": 4}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'MISS', N'Missing / invalid interval estimation', N'Estimate missing or invalidated intervals up to a limit; above the limit the day is held for review.', 70, N'A', N'I', N'ERROR', 1, 0, 0, N'{"maxEst": 8, "method": "INTERP", "maxInterp": 4, "warnOnEst": 0}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1') AND rule_code = N'MISS');
 GO
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'ZERO', N'Zero day', N'Zero consumption for the whole day.', 80, N'A', N'I', N'WARNING', 1, 0, 0, N'{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'ZERO', N'Zero consumption day', N'A whole day of zero consumption on an installed meter.', 80, N'A', N'I', N'WARNING', 1, 0, 0, N'{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1') AND rule_code = N'ZERO');
 GO
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'HILO', N'High/low daily total', N'Daily total far above or below the recent daily average.', 90, N'A', N'I', N'WARNING', 1, 0, 0, N'{"highFactor": 5, "lowFactor": 0.1, "historyDays": 7}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'HILO', N'High / low daily consumption', N'Daily total compared with the 7-day average.', 90, N'A', N'I', N'WARNING', 1, 0, 0, N'{"hi": 4, "lo": 0.15, "historyDays": 7}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1') AND rule_code = N'HILO');
 GO
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'REG', N'Register not decreasing', N'The register did not go backwards; a dial rollover is recognised.', 100, N'A', N'S', N'ERROR', 1, 0, 0, N'{"rolloverMargin": 0.1}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'REG', N'Register decrease / rollover', N'A register reading below the previous one is an error unless it is a dial rollover.', 100, N'A', N'S', N'ERROR', 1, 0, 0, N'{"rollPct": 90}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1') AND rule_code = N'REG');
 GO
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'SUM', N'Register vs intervals', N'The register advance matches the interval sum within a tolerance.', 110, N'A', N'A', N'WARNING', 1, 0, 0, N'{"tolerancePct": 2, "toleranceAbs": 0.01}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1'), N'SUM', N'Interval vs register consistency', N'The register advance must match the sum of the day''s intervals within tolerance.', 110, N'A', N'S', N'WARNING', 1, 0, 0, N'{"tol": 10}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = N'1') AND rule_code = N'SUM');
 GO

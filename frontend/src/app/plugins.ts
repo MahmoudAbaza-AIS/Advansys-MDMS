@@ -1,8 +1,11 @@
 import type { App } from 'vue';
 import { createPinia } from 'pinia';
 import PrimeVue from 'primevue/config';
+import ToastService from 'primevue/toastservice';
+import ConfirmationService from 'primevue/confirmationservice';
 import { i18n } from '@/shared/i18n';
 import { createAppRouter } from '@/router';
+import { primeVueOptions } from '@/shared/theme/primevue';
 
 export function installPlugins(app: App) {
   const pinia = createPinia();
@@ -11,8 +14,9 @@ export function installPlugins(app: App) {
   app.use(pinia);
   app.use(router);
   app.use(i18n);
-  // Unstyled PrimeVue — visual system comes from index.html prototype CSS, not Aura.
-  app.use(PrimeVue, { unstyled: true });
+  app.use(PrimeVue, primeVueOptions);
+  app.use(ToastService);
+  app.use(ConfirmationService);
 
   return { router, pinia };
 }

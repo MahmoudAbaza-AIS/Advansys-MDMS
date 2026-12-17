@@ -6,6 +6,7 @@ import vue from '@vitejs/plugin-vue';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const apiTarget = env.VITE_DEV_API_PROXY ?? 'http://localhost:5237';
+  const simTarget = env.VITE_DEV_SIM_PROXY ?? 'http://localhost:5080';
 
   return {
     plugins: [vue()],
@@ -21,6 +22,7 @@ export default defineConfig(({ mode }) => {
         '/health': { target: apiTarget, changeOrigin: true },
         '/openapi': { target: apiTarget, changeOrigin: true },
         '/docs': { target: apiTarget, changeOrigin: true },
+        '/sim': { target: simTarget, changeOrigin: true, rewrite: (p) => p.replace(/^\/sim/, '') },
       },
     },
     build: {

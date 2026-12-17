@@ -63,10 +63,17 @@ export function parseProblemBody(body: unknown, status: number): ProblemDetails 
         : typeof o.message === 'string'
           ? o.message
           : `HTTP ${status}`;
-    const errors =
-      o.errors && typeof o.errors === 'object'
-        ? (o.errors as Record<string, string[]>)
-        : undefined;
+    // The MDMS API sends errors as [{ field, code, message }] (FieldError); RFC 9457 style maps are accepted too.
+    let errors: Record<string, string[]> | undefined;
+    if (Array.isArray(o.errors)) {
+      errors = {};
+      for (const e of o.errors as Array<Record<string, unknown>>) {
+        const field = typeof e.field === 'string' ? e.field : '_';
+        (errors[field] ??= []).push(typeof e.message === 'string' ? e.message : String(e.code ?? ''));
+      }
+    } else if (o.errors && typeof o.errors === 'object') {
+      errors = o.errors as Record<string, string[]>;
+    }
     return {
       type: typeof o.type === 'string' ? o.type : undefined,
       title,

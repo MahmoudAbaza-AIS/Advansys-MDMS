@@ -1,5 +1,6 @@
 using Advansys.Mdms.Application.Common;
 using Advansys.Mdms.Application.Messaging;
+using Advansys.Mdms.Domain.Time;
 using Advansys.Mdms.Application.Security;
 
 namespace Advansys.Mdms.Application.Features.Auth;
@@ -55,7 +56,7 @@ public sealed record AuthOutcome(TokenResponse? Tokens, int Status, string? Code
 }
 
 /// <summary>The signed-in user.</summary>
-public sealed record MeResponse(long Id, string Username, string DisplayName, string Locale, IReadOnlyList<string> Roles, IReadOnlyList<string> Permissions, bool PiiVisible, string AuthMode);
+public sealed record MeResponse(long Id, string Username, string DisplayName, string Locale, IReadOnlyList<string> Roles, IReadOnlyList<string> Permissions, bool PiiVisible, string AuthMode, string? TimeZone = null);
 
 /// <summary>Local sign-in.</summary>
 [AllowAnonymousRequest]
@@ -125,7 +126,7 @@ public static class PasswordPolicy
 
 internal sealed record UserRow(long Id, string Username, string DisplayName, string Locale, string AuthSource, string? PasswordHash, bool IsActive, short FailedLoginCount, DateTime? LockedUntilUtc);
 
-internal sealed class AuthHandlers(IUnitOfWork uow, ICurrentUser me, IAuthInfo auth, ITokenIssuer issuer, IAuditWriter audit, TimeProvider clock) :
+internal sealed class AuthHandlers(IUnitOfWork uow, ICurrentUser me, IAuthInfo auth, ITokenIssuer issuer, IAuditWriter audit, TimeProvider clock, ISettings settings) :
     IRequestHandler<GetAuthConfig, AuthConfig>,
     IRequestHandler<Login, AuthOutcome>,
     IRequestHandler<Refresh, AuthOutcome>,
@@ -254,7 +255,8 @@ internal sealed class AuthHandlers(IUnitOfWork uow, ICurrentUser me, IAuthInfo a
             me.Roles,
             me.Permissions.Order(StringComparer.Ordinal).ToList(),
             me.Has(Perm.PiiView),
-            auth.Mode);
+            auth.Mode,
+            await settings.GetAsync("display.time_zone", LocalCalendar.DefaultTimeZoneId, cancellationToken).ConfigureAwait(false));
     }
 
     public async Task<bool> Handle(SetMyLocale request, CancellationToken cancellationToken)
@@ -292,7 +294,7 @@ internal sealed class AuthHandlers(IUnitOfWork uow, ICurrentUser me, IAuthInfo a
             "INSERT INTO mdm.refresh_token (user_id, token_hash, family_id, issued_at_utc, expires_at_utc, created_ip) VALUES (@u, @h, @f, @now, @exp, @ip)",
             new { u = user.Id, h = PasswordHasher.TokenHash(refresh), f = family, now, exp = refreshExpires, ip = me.ClientIp },
             ct).ConfigureAwait(false);
-        return new TokenResponse(access, expires, refresh, refreshExpires, new MeResponse(user.Id, user.Username, user.DisplayName, user.Locale, roles, perms, perms.Contains(Perm.PiiView), auth.Mode));
+        return new TokenResponse(access, expires, refresh, refreshExpires, new MeResponse(user.Id, user.Username, user.DisplayName, user.Locale, roles, perms, perms.Contains(Perm.PiiView), auth.Mode, await settings.GetAsync("display.time_zone", LocalCalendar.DefaultTimeZoneId, ct).ConfigureAwait(false)));
     }
 
     private sealed record TokenRow(long Id, long UserId, string FamilyId, DateTime ExpiresAtUtc, DateTime? RevokedAtUtc);

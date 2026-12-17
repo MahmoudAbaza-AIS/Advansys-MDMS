@@ -31,10 +31,62 @@ public sealed record VeeRule(
     string Severity,
     bool Enabled,
     bool StopsChain,
-    IReadOnlyDictionary<string, decimal> Parameters)
+    IReadOnlyDictionary<string, decimal> Parameters,
+    IReadOnlyDictionary<string, string>? TextParameters = null)
 {
     /// <summary>Gets a numeric parameter, or the default when absent.</summary>
     public decimal Param(string name, decimal fallback) => this.Parameters.TryGetValue(name, out var v) ? v : fallback;
+
+    /// <summary>Gets the first numeric parameter present among <paramref name="names"/> (current name first, legacy names after), or the default.</summary>
+    public decimal ParamAny(decimal fallback, params string[] names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        foreach (var n in names)
+        {
+            if (this.Parameters.TryGetValue(n, out var v))
+            {
+                return v;
+            }
+        }
+
+        return fallback;
+    }
+
+    /// <summary>Gets a text parameter (for example the estimation method), or the default when absent.</summary>
+    public string Text(string name, string fallback) => this.TextParameters is not null && this.TextParameters.TryGetValue(name, out var v) && !string.IsNullOrWhiteSpace(v) ? v : fallback;
+
+    /// <summary>Gets a value indicating whether the severity is ERROR. An ERROR finding holds the data; a WARNING passes.</summary>
+    public bool IsError => string.Equals(this.Severity, "ERROR", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Builds a rule from its stored JSON parameters (numbers and text).</summary>
+    public static VeeRule FromJson(string code, int sequence, string serviceType, string channelKind, string severity, bool enabled, bool stopsChain, string? json)
+        => new(code, sequence, serviceType, channelKind, severity, enabled, stopsChain, ParseParameters(json), ParseTextParameters(json));
+
+    /// <summary>Parses the non-numeric string values of a rule's JSON parameter object.</summary>
+    public static IReadOnlyDictionary<string, string> ParseTextParameters(string? json)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return result;
+        }
+
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new FormatException("Rule parameters must be a JSON object.");
+        }
+
+        foreach (var p in doc.RootElement.EnumerateObject())
+        {
+            if (p.Value.ValueKind == JsonValueKind.String && !decimal.TryParse(p.Value.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out _))
+            {
+                result[p.Name] = p.Value.GetString()!;
+            }
+        }
+
+        return result;
+    }
 
     /// <summary>Whether the rule applies to a channel of the given service type ('E'/'W') and kind ('I'/'S').</summary>
     public bool AppliesTo(string serviceType, string channelKind) =>
@@ -132,6 +184,36 @@ public enum DayOutcome
     Rejected,
 }
 
+/// <summary>One step of the rule trace: what each rule of the set did for a channel-day.</summary>
+/// <param name="RuleCode">Rule code.</param>
+/// <param name="Outcome">One of the <see cref="TraceOutcome"/> values.</param>
+public sealed record VeeTraceStep(string RuleCode, string Outcome);
+
+/// <summary>Trace outcomes (same wording as the prototype's rule trace).</summary>
+public static class TraceOutcome
+{
+    /// <summary>The rule ran and found nothing.</summary>
+    public const string Passed = "passed";
+
+    /// <summary>The rule raised a finding and the chain continued.</summary>
+    public const string Flagged = "flagged";
+
+    /// <summary>The rule failed and stopped the chain.</summary>
+    public const string Stopped = "failed - stop";
+
+    /// <summary>The rule is disabled in this rule set.</summary>
+    public const string Disabled = "disabled";
+
+    /// <summary>The rule does not apply to the service type.</summary>
+    public const string NotForService = "n/a for service";
+
+    /// <summary>The rule does not apply to the channel kind.</summary>
+    public const string NotForChannel = "n/a for channel type";
+
+    /// <summary>The rule runs at message level (register vs intervals), not on an interval channel.</summary>
+    public const string MessageLevel = "message level";
+}
+
 /// <summary>A validated interval value.</summary>
 public sealed record ValidatedInterval(int Seq, decimal? Value, string Quality, decimal? OriginalValue, string? Method);
 
@@ -142,6 +224,9 @@ public sealed record IntervalDayResult(
     IReadOnlyList<VeeFinding> Findings,
     string? EstimationMethod)
 {
+    /// <summary>Gets the per-rule trace, in execution order.</summary>
+    public IReadOnlyList<VeeTraceStep> Trace { get; init; } = [];
+
     /// <summary>Gets the sum of usable values (V, E, D), or null when none.</summary>
     public decimal? Total => this.Intervals.Any(i => i.Value is not null && i.Quality != Vee.Quality.Rejected)
         ? this.Intervals.Where(i => i.Value is not null && i.Quality != Vee.Quality.Rejected).Sum(i => i.Value!.Value)
@@ -158,4 +243,8 @@ public sealed record IntervalDayResult(
 }
 
 /// <summary>Result of validating a register channel-day.</summary>
-public sealed record RegisterDayResult(DayOutcome Outcome, decimal? Value, string Quality, bool IsRollover, decimal? Advance, IReadOnlyList<VeeFinding> Findings);
+public sealed record RegisterDayResult(DayOutcome Outcome, decimal? Value, string Quality, bool IsRollover, decimal? Advance, IReadOnlyList<VeeFinding> Findings)
+{
+    /// <summary>Gets the per-rule trace, in execution order.</summary>
+    public IReadOnlyList<VeeTraceStep> Trace { get; init; } = [];
+}

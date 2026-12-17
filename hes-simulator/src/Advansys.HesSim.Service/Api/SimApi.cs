@@ -24,6 +24,9 @@ public sealed record SettingsPatch(
 /// <summary>Back-fill body: <c>{ "from": "2026-11-01", "to": "2026-11-30", "meters": 2000, "defectPercent": 5 }</c>.</summary>
 public sealed record BackfillBody(DateOnly From, DateOnly To, int? Meters, double? DefectPercent, IReadOnlyList<DefectType>? DefectTypes);
 
+/// <summary>Send-now body: <c>{ "count": 20 }</c> (1 to 500).</summary>
+public sealed record SendBody(int Count);
+
 /// <summary>Commission body: <c>{ "count": 5 }</c>.</summary>
 public sealed record CommissionBody(int Count);
 
@@ -149,6 +152,13 @@ public static class SimApi
                 ? Results.Accepted("/api/v1/sim/status", new { started = true, request })
                 : Results.Conflict(new { started = false, message = "A back-fill is already running." });
         });
+
+        g.MapPost("/send", async (SendBody body, FeedEngine feed, CancellationToken ct) =>
+            body.Count is < 1 or > 500
+                ? Results.Problem("count must be between 1 and 500.", statusCode: StatusCodes.Status400BadRequest)
+                : Results.Ok(new { sent = await feed.SendNowAsync(body.Count, ct) }));
+
+        ManualMessages.Map(g);
 
         g.MapGet("/scenarios", () => Results.Ok(ScenarioRunner.Scenarios));
         g.MapPost("/scenarios/{name}", async (string name, ScenarioRunner runner, CancellationToken ct) =>

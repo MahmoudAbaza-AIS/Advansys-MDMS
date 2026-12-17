@@ -1,217 +1,147 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
+import { getApi } from '@/shared/api/createApi';
+import { ApiError } from '@/shared/api/errors';
+import type { SearchHit, SearchResult } from '@/shared/api/types';
+import { useSessionStore } from '@/features/auth/stores/session';
+import AsyncState from '@/shared/components/AsyncState.vue';
 import PageHeader from '@/shared/components/PageHeader.vue';
-import StatusChip from '@/shared/components/StatusChip.vue';
-import {
-  exceptions,
-  imdRows,
-  meters,
-  servicePoints,
-  usage,
-} from '@/shared/static/fixtures';
+import { hasDialog, useDialogs } from '@/shared/dialogs/dialogs';
+import { formatDate } from '@/shared/formatting/format';
 
+/** Prototype 360° search (index.html 858-869) on GET /api/v1/search. */
+const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
+const session = useSessionStore();
+const dialogs = useDialogs();
 const q = ref(typeof route.query.q === 'string' ? route.query.q : '');
+const result = ref<SearchResult | null>(null);
+const loading = ref(false);
+const error = ref<ApiError | null>(null);
+let controller: AbortController | undefined;
+
+const EXAMPLES = ['EM1000', 'SP-W-0000', 'EXC-', 'USG-'];
+
+type GroupKey = 'meters' | 'servicePoints' | 'accounts' | 'exceptions' | 'imd' | 'usage' | 'messages';
+const GROUPS: GroupKey[] = ['meters', 'servicePoints', 'accounts', 'exceptions', 'imd', 'usage', 'messages'];
+
+/** Module list each kind falls back to when its detail dialog is not registered. */
+const MODULE: Record<SearchHit['kind'], (h: SearchHit) => { path: string; query: Record<string, string> }> = {
+  meter: (h) => ({ path: '/master/meters', query: { q: h.title } }),
+  'service-point': (h) => ({ path: '/master/service-points', query: { q: h.title } }),
+  account: (h) => ({ path: '/master/accounts', query: { q: h.title } }),
+  exception: (h) => ({ path: '/exceptions', query: { q: h.title } }),
+  imd: (h) => ({ path: '/ingestion', query: { tab: 'imd', q: h.title } }),
+  usage: (h) => ({ path: '/usage', query: { q: h.title } }),
+  message: (h) => ({ path: '/operations', query: { q: h.title } }),
+};
+
+const total = computed(() => (result.value ? GROUPS.reduce((n, g) => n + result.value![g].length, 0) : 0));
+
+async function run(): Promise<void> {
+  const text = q.value.trim();
+  if (text.length < 2) {
+    result.value = null;
+    return;
+  }
+  controller?.abort();
+  controller = new AbortController();
+  loading.value = true;
+  error.value = null;
+  try {
+    result.value = await getApi().search(text, 10, controller.signal);
+  } catch (e) {
+    if (!(e instanceof ApiError && e.kind === 'aborted')) error.value = e instanceof ApiError ? e : null;
+  } finally {
+    loading.value = false;
+  }
+}
+
+function submit(): void {
+  void router.replace({ query: q.value ? { q: q.value } : {} });
+}
+
+function example(text: string): void {
+  q.value = text;
+  submit();
+}
+
+function openHit(h: SearchHit): void {
+  if (hasDialog(h.kind)) dialogs.open(h.kind, h.key, h.title);
+  else void router.push(MODULE[h.kind](h));
+}
 
 watch(
   () => route.query.q,
   (v) => {
-    if (typeof v === 'string') q.value = v;
+    q.value = typeof v === 'string' ? v : '';
+    void run();
   },
+  { immediate: true },
 );
-
-const needle = computed(() => q.value.trim().toLowerCase());
-
-const hits = computed(() => {
-  const n = needle.value;
-  if (!n) return null;
-  return {
-    meters: meters
-      .filter((d) => `${d.id} ${d.serial}`.toLowerCase().includes(n))
-      .slice(0, 15),
-    sps: servicePoints
-      .filter((s) => `${s.id} ${s.acct} ${s.district} ${s.cust}`.toLowerCase().includes(n))
-      .slice(0, 15),
-    exc: exceptions
-      .filter((e) => `${e.id} ${e.meter}`.toLowerCase().includes(n))
-      .slice(0, 10),
-    imd: imdRows
-      .filter((m) => `${m.id} ${m.meter} ${m.detail}`.toLowerCase().includes(n))
-      .slice(0, 10),
-    ut: usage.filter((u) => `${u.id} ${u.sp}`.toLowerCase().includes(n)).slice(0, 10),
-  };
-});
-
-const anyHits = computed(() => {
-  const h = hits.value;
-  if (!h) return false;
-  return h.meters.length + h.sps.length + h.exc.length + h.imd.length + h.ut.length > 0;
-});
-
-function search(): void {
-  void router.replace({ query: q.value ? { q: q.value } : {} });
-}
-
-function example(ex: string): void {
-  q.value = ex;
-  search();
-}
 </script>
 
 <template>
-  <PageHeader
-    title="360° search"
-    context="Find meters, service points, customers, exceptions, IMD records, message or correlation IDs and usage transactions, then open the full 360° view. Customer names are not searchable for your role."
-    :reqs="['FR-OPS-001', 'FR-OPS-005']"
-  />
+  <PageHeader :title="t('search.title')" :context="t('search.subtitle')" />
 
-  <form class="filters" @submit.prevent="search">
-    <input
-      v-model="q"
-      type="search"
-      placeholder="Try EM100006, SP-E-30006, Maadi, EX-4001, CORR-…"
-      style="flex: 1"
-    />
-    <button type="submit" class="btn pri">Search</button>
+  <form class="card row wrap" role="search" style="gap: 10px; margin-bottom: 16px" @submit.prevent="submit">
+    <input v-model="q" type="search" class="grow" :placeholder="t('search.placeholder')" :aria-label="t('search.title')" autofocus data-testid="search-input" />
+    <button type="submit" class="btn pri">{{ t('search.submit') }}</button>
+    <div class="sm mut full">
+      {{ t('search.examples') }}:
+      <button v-for="e in EXAMPLES" :key="e" type="button" class="linkbtn mono" @click="example(e)">{{ e }}</button>
+    </div>
+    <p v-if="!session.user?.piiVisible" class="sm mut full" style="margin: 0">{{ t('search.piiNote') }}</p>
   </form>
 
-  <div v-if="!needle" class="note">
-    Examples:
-    <button type="button" class="link" @click="example('SP-E-30006')">SP-E-30006</button>
-    (meter exchange inside the history window) ·
-    <button type="button" class="link" @click="example('WM200008')">WM200008</button>
-    (register rollover) ·
-    <button type="button" class="link" @click="example('Maadi')">Maadi</button> ·
-    <button type="button" class="link" @click="example('EX-400')">EX-400</button>
-  </div>
+  <AsyncState v-if="loading" kind="loading" :message="t('states.loading')" />
+  <AsyncState v-else-if="error" kind="error" :message="t(`errors.${error.kind}`)" :correlation-id="error.correlationId" :retry-label="t('errors.retry')" @retry="run" />
+  <p v-else-if="q.trim().length > 0 && q.trim().length < 2" class="mut">{{ t('search.minChars') }}</p>
+  <p v-else-if="result && total === 0" class="mut" data-testid="search-empty">{{ t('search.none', { q: result.query }) }}</p>
 
-  <p v-else-if="!anyHits" class="empty">Nothing found for "{{ q }}".</p>
-
-  <div v-else class="grid">
-    <div v-if="hits!.meters.length" class="card">
-      <h3>Meters</h3>
+  <template v-if="result && !loading">
+    <section v-for="g in GROUPS.filter((x) => result![x].length)" :key="g" class="card" style="margin-bottom: 14px" :data-testid="`search-group-${g}`">
+      <h3>{{ t(`search.groups.${g}`) }} <span class="sm mut">({{ result[g].length }})</span></h3>
       <div class="scroll">
         <table>
           <thead>
             <tr>
-              <th>Meter</th>
-              <th>Service</th>
-              <th>Status</th>
-              <th>Installed at</th>
+              <th>{{ t('search.columns.id') }}</th>
+              <th>{{ t('search.columns.detail') }}</th>
+              <th>{{ t('search.columns.status') }}</th>
+              <th>{{ t('search.columns.date') }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="d in hits!.meters" :key="d.id" class="click">
-              <td><b>{{ d.id }}</b></td>
-              <td>
-                <span class="svc" :class="d.svc === 'E' ? 'e' : 'w'">
-                  {{ d.svc === 'E' ? 'Electricity' : 'Water' }}
-                </span>
-              </td>
-              <td><StatusChip :status="d.st" /></td>
-              <td>{{ d.sp || '—' }}</td>
+            <tr v-for="h in result[g]" :key="h.kind + h.id" class="click" tabindex="0" @click="openHit(h)" @keydown.enter="openHit(h)">
+              <td><bdi class="mono">{{ h.title }}</bdi></td>
+              <td>{{ h.detail ?? t('common.none') }}</td>
+              <td><span v-if="h.status" class="chip">{{ h.status }}</span></td>
+              <td>{{ h.date ? formatDate(h.date, locale) : '' }}</td>
             </tr>
           </tbody>
         </table>
       </div>
-    </div>
-
-    <div v-if="hits!.sps.length" class="card">
-      <h3>Service points</h3>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Service point</th>
-              <th>Customer</th>
-              <th>Account</th>
-              <th>District</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="s in hits!.sps" :key="s.id" class="click">
-              <td><b>{{ s.id }}</b></td>
-              <td>{{ s.cust }}</td>
-              <td class="mono">{{ s.acct }}</td>
-              <td>{{ s.district }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div v-if="hits!.exc.length" class="card">
-      <h3>Exceptions</h3>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Exception</th>
-              <th>Rule</th>
-              <th>Severity</th>
-              <th>Status</th>
-              <th>Meter</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="e in hits!.exc" :key="e.id" class="click">
-              <td class="mono nw">{{ e.id }}</td>
-              <td class="mono">{{ e.rule }}</td>
-              <td><StatusChip :status="e.sev" kind="severity" /></td>
-              <td><StatusChip :status="e.st" /></td>
-              <td>{{ e.meter }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div v-if="hits!.imd.length" class="card">
-      <h3>Initial measurement data</h3>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>IMD</th>
-              <th>Meter</th>
-              <th>Channel</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="m in hits!.imd" :key="m.id" class="click">
-              <td class="mono">{{ m.id }}</td>
-              <td>{{ m.meter }}</td>
-              <td class="mono">{{ m.channel }}</td>
-              <td><StatusChip :status="m.st" /></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div v-if="hits!.ut.length" class="card">
-      <h3>Usage transactions</h3>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>SP</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="u in hits!.ut" :key="u.id" class="click">
-              <td class="mono">{{ u.id }}</td>
-              <td>{{ u.sp }}</td>
-              <td><StatusChip :status="u.st" /></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
+    </section>
+  </template>
 </template>
+
+<style scoped>
+.grow {
+  flex: 1 1 280px;
+}
+.full {
+  flex-basis: 100%;
+}
+.linkbtn {
+  background: none;
+  border: 0;
+  color: var(--brand);
+  cursor: pointer;
+  padding: 0 4px;
+  text-decoration: underline;
+}
+</style>

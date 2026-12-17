@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Advansys.Data;
 using Advansys.Mdms.Application.Common;
 using Advansys.Mdms.Application.Features.Measurements;
 using Advansys.Mdms.Application.Messaging;
@@ -24,7 +25,25 @@ public sealed record DashboardDto(
     long CommandsAwaitingApproval,
     long OutboxPending,
     long OutboxDead,
-    IReadOnlyList<TrendPoint> Trend);
+    IReadOnlyList<TrendPoint> Trend,
+    decimal? ElectricityFinalPctYesterday = null,
+    decimal? WaterFinalPctYesterday = null,
+    long OpenErrors = 0,
+    long OpenWarnings = 0,
+    long HeldDays = 0,
+    decimal? FirstPassPctToday = null,
+    long ImdToday = 0,
+    long DeliveredToday = 0,
+    long DeliveredLast30Days = 0,
+    long FailedDeliveries = 0,
+    IReadOnlyList<RuleCount>? OpenByRule = null,
+    IReadOnlyList<DistrictCompleteness>? DistrictsYesterday = null);
+
+/// <summary>Open exceptions of one VEE rule (name from the active rule set).</summary>
+public sealed record RuleCount(string RuleCode, string? Name, string Severity, long Count);
+
+/// <summary>Yesterday's final share of installed channel-days for one district.</summary>
+public sealed record DistrictCompleteness(string Code, string Name, long ExpectedChannelDays, long FinalChannelDays, decimal? Pct);
 
 public sealed record TrendPoint(DateOnly Date, long FinalDays, long PendingDays, decimal? ElectricityKwh, decimal? WaterM3);
 
@@ -138,6 +157,16 @@ internal sealed class ReportHandlers(IUnitOfWork uow, ISettings settings, TimePr
         }
 
         Task<long> Count(string sql, object? p = null) => s.ScalarAsync<long>(sql, p, cancellationToken);
+        var (todayStart, _) = cal.DayBoundsUtc(today);
+        var imdToday = await Count("SELECT COUNT(*) FROM mdm.imd WHERE read_date >= @f AND received_at_utc >= @s AND status IN ('VALID', 'HELD', 'FAILED')", new { f = today.AddDays(-62), s = todayStart }).ConfigureAwait(false);
+        var imdValid = await Count(
+            "SELECT COUNT(*) FROM mdm.imd i WHERE i.read_date >= @f AND i.received_at_utc >= @s AND i.status = 'VALID' AND NOT EXISTS (SELECT 1 FROM mdm.vee_exception e WHERE e.imd_id = i.id)",
+            new { f = today.AddDays(-62), s = todayStart }).ConfigureAwait(false);
+        var byRule = (await s.QueryAsync<RuleCount>(
+            "SELECT e.rule_code, MAX(r.name) AS name, e.severity, COUNT(*) AS count FROM mdm.vee_exception e " +
+            "LEFT JOIN mdm.vee_rule r ON r.rule_code = e.rule_code AND r.rule_set_id = (SELECT MIN(id) FROM mdm.vee_rule_set WHERE status = 'ACTIVE') " +
+            "WHERE e.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') GROUP BY e.rule_code, e.severity ORDER BY COUNT(*) DESC",
+            null, cancellationToken).ConfigureAwait(false)).ToList();
         return new DashboardDto(
             cal.Zone.Id,
             today,
@@ -153,7 +182,39 @@ internal sealed class ReportHandlers(IUnitOfWork uow, ISettings settings, TimePr
             await Count("SELECT COUNT(*) FROM mdm.remote_command WHERE status = 'PENDING_APPROVAL'").ConfigureAwait(false),
             await Count("SELECT COUNT(*) FROM mdm.billing_outbox WHERE status IN ('PENDING', 'SENDING', 'FAILED')").ConfigureAwait(false),
             await Count("SELECT COUNT(*) FROM mdm.billing_outbox WHERE status = 'DEAD'").ConfigureAwait(false),
-            trend);
+            trend,
+            Pct(completeness, "E"),
+            Pct(completeness, "W"),
+            await Count("SELECT COUNT(*) FROM mdm.vee_exception WHERE severity = 'ERROR' AND status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS')").ConfigureAwait(false),
+            await Count("SELECT COUNT(*) FROM mdm.vee_exception WHERE severity = 'WARNING' AND status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS')").ConfigureAwait(false),
+            await Count("SELECT COUNT(*) FROM mdm.measurement_day WHERE status = 'PENDING'").ConfigureAwait(false),
+            imdToday == 0 ? null : Math.Round(100m * imdValid / imdToday, 1),
+            imdToday,
+            await Count("SELECT COUNT(*) FROM mdm.billing_outbox WHERE status = 'ACKED' AND acked_at_utc >= @s", new { s = todayStart }).ConfigureAwait(false),
+            await Count("SELECT COUNT(*) FROM mdm.billing_outbox WHERE status = 'ACKED' AND acked_at_utc >= @s", new { s = todayStart.AddDays(-30) }).ConfigureAwait(false),
+            await Count("SELECT COUNT(*) FROM mdm.billing_outbox WHERE status IN ('FAILED', 'DEAD')").ConfigureAwait(false),
+            byRule,
+            await DistrictsAsync(s, cal, today.AddDays(-1), cancellationToken).ConfigureAwait(false));
+    }
+
+    private static decimal? Pct(IReadOnlyList<CompletenessRow> rows, string serviceType)
+    {
+        var r = rows.Where(x => x.ServiceType == serviceType).ToList();
+        var expected = r.Sum(x => x.ExpectedChannelDays);
+        return expected == 0 ? null : Math.Round(100m * r.Sum(x => Math.Min(x.FinalChannelDays, x.ExpectedChannelDays)) / expected, 1);
+    }
+
+    private static async Task<IReadOnlyList<DistrictCompleteness>> DistrictsAsync(DbSession s, LocalCalendar cal, DateOnly day, CancellationToken ct)
+    {
+        var (start, end) = cal.DayBoundsUtc(day);
+        var rows = await s.QueryAsync<DistrictRow>(
+            "SELECT d.code, d.name, COUNT(mc.id) AS expected, COUNT(md.id) AS final FROM mdm.install_event ie " +
+            "JOIN mdm.service_point sp ON sp.id = ie.service_point_id JOIN mdm.district d ON d.id = sp.district_id " +
+            "JOIN mdm.measuring_component mc ON mc.device_id = ie.device_id AND mc.is_active = @t " +
+            "LEFT JOIN mdm.measurement_day md ON md.mc_id = mc.id AND md.read_date = @d AND md.status = 'FINAL' " +
+            "WHERE ie.effective_from_utc < @e AND (ie.effective_to_utc IS NULL OR ie.effective_to_utc > @st) GROUP BY d.code, d.name ORDER BY d.code",
+            new { t = true, d = day, e = end, st = start }, ct).ConfigureAwait(false);
+        return rows.Select(r => new DistrictCompleteness(r.Code, r.Name, r.Expected, r.Final, r.Expected == 0 ? null : Math.Round(100m * Math.Min(r.Final, r.Expected) / r.Expected, 1))).ToList();
     }
 
     public async Task<IReadOnlyList<CompletenessRow>> Handle(CompletenessReport request, CancellationToken cancellationToken)
@@ -224,6 +285,8 @@ internal sealed class ReportHandlers(IUnitOfWork uow, ISettings settings, TimePr
     private sealed record TrendRow(DateOnly ReadDate, string Status, string ChannelCode, long N, decimal? Total);
 
     private sealed record GotRow(string ServiceType, string Status, long N);
+
+    private sealed record DistrictRow(string Code, string Name, long Expected, long Final);
 
     private sealed record AgeRow(string Severity, DateTime CreatedAtUtc);
 }

@@ -4,15 +4,18 @@ import { installPlugins } from './app/plugins';
 import { configureApiSession, getApi } from './shared/api/createApi';
 import { useSessionStore } from './features/auth/stores/session';
 import { applyDocumentLocale } from './shared/i18n';
-import '@fontsource/inter/400.css';
-import '@fontsource/inter/500.css';
-import '@fontsource/inter/600.css';
-import '@fontsource/inter/700.css';
-import '@fontsource/source-serif-4/600.css';
+import { registerMasterDataDialogs } from './features/master-data/register';
+import { registerMeasurementDialogs } from './features/measurements/register';
+import '@fontsource/manrope/400.css';
+import '@fontsource/manrope/500.css';
+import '@fontsource/manrope/600.css';
+import '@fontsource/manrope/700.css';
 import 'primeicons/primeicons.css';
 import './shared/theme/app.css';
 
 async function bootstrap(): Promise<void> {
+  registerMasterDataDialogs();
+  registerMeasurementDialogs();
   const app = createApp(App);
   const { router } = installPlugins(app);
 

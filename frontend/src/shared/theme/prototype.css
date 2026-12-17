@@ -1,33 +1,4 @@
-/* VOICE: a utility operations console, calm and exact, like a control-room logbook.
-   IDEA: the meter register: every number traceable, every flag in its column.
-   PICTURE: the working console itself, live feed, quality-coded interval charts, exception queue.
-   COLOUR and TYPE: white ground, ink, red for exceptions, slate for water, amber for electricity; Source Serif titles, Inter body.
-   LAYOUT: red tab top left, sidebar of modules, ruled panels on one baseline. */
-:root {
-   color-scheme: light dark;
-   --bg: light-dark(#ffffff, #10191e);
-   --ink: light-dark(#121212, #e7edf0);
-   --mut: light-dark(#5a666e, #93a3ac);
-   --line: light-dark(#d6dfe4, #25363f);
-   --panel: light-dark(#e3ecf0, #17262e);
-   --card: light-dark(#ffffff, #132129);
-   --red: light-dark(#e3120b, #ff5d52);
-   --sl: light-dark(#2e6f8e, #72b4d4);
-   --el: light-dark(#b45f06, #f0a54d);
-   --wa: light-dark(#2e6f8e, #72b4d4);
-   --ok: light-dark(#2f7d4f, #62c48f);
-   --warn: light-dark(#a86b00, #e8b04b);
-   --info: light-dark(#2e6f8e, #72b4d4);
-   --hi: light-dark(#f4f8fa, #1a2b34)
-}
-
-:root[data-theme=light] {
-   color-scheme: light
-}
-
-:root[data-theme=dark] {
-   color-scheme: dark
-}
+/* Layout and components ported from the reference prototype (/index.html); colours and fonts come from tokens.css (Advansys Light). */
 
 * {
    box-sizing: border-box;
@@ -42,14 +13,14 @@ body {
    margin: 0;
    background: var(--bg);
    color: var(--ink);
-   font: 15px/1.5 Inter, system-ui, sans-serif;
+   font: 15px/1.5 var(--font);
    overflow-x: clip
 }
 
 h1,
 h2,
 h3 {
-   font-family: "Source Serif 4", Georgia, serif;
+   font-family: var(--font);
    font-weight: 600;
    line-height: 1.1;
    margin: 0;
@@ -100,7 +71,7 @@ textarea {
 .tab {
    align-self: stretch;
    width: 10px;
-   background: var(--red);
+   background: var(--brand);
    flex: none
 }
 
@@ -112,7 +83,7 @@ textarea {
 }
 
 .brand b {
-   font-family: "Source Serif 4", Georgia, serif;
+   font-family: var(--font);
    font-size: 19px;
    font-weight: 600
 }
@@ -184,7 +155,7 @@ textarea {
    }
 }
 
-#who {
+#lang {
    height: 38px;
    border: 1px solid var(--line);
    border-radius: 6px;
@@ -221,7 +192,7 @@ nav {
 }
 
 nav h4 {
-   font: 600 12px Inter, sans-serif;
+   font: 600 12px var(--font);
    color: var(--mut);
    margin: 14px 10px 4px
 }
@@ -244,14 +215,14 @@ nav a:hover {
 nav a.on {
    background: var(--card);
    font-weight: 600;
-   box-shadow: inset 3px 0 0 var(--red)
+   box-shadow: inset 3px 0 0 var(--brand)
 }
 
 nav a em {
    font-style: normal;
    font-size: 12px;
    background: var(--red);
-   color: #fff;
+   color: var(--bg);
    border-radius: 9px;
    padding: 0 7px;
    line-height: 18px
@@ -301,7 +272,7 @@ main {
       display: none
    }
 
-   #who {
+   #lang {
       max-width: 140px
    }
 
@@ -358,13 +329,13 @@ main {
 .tbd {
    font-size: 11px;
    font-weight: 700;
-   color: #fff;
+   color: var(--bg);
    background: var(--warn);
    border-radius: 4px;
    padding: 1px 6px;
    vertical-align: middle;
    margin-left: 6px;
-   font-family: Inter, sans-serif
+   font-family: var(--font)
 }
 
 .btn {
@@ -390,15 +361,15 @@ main {
 }
 
 .btn.pri {
-   background: var(--ink);
-   color: var(--bg);
-   border-color: var(--ink)
+   background: var(--brand);
+   color: var(--brand-ink);
+   border-color: var(--brand)
 }
 
 .btn.red {
    background: var(--red);
    border-color: var(--red);
-   color: #fff
+   color: var(--bg)
 }
 
 .btn.sm {
@@ -491,7 +462,7 @@ main {
 }
 
 .kpi .v {
-   font: 600 clamp(24px, 2.4vw, 32px)/1.1 "Source Serif 4", Georgia, serif;
+   font: 700 clamp(24px, 2.4vw, 32px)/1.1 var(--font);
    margin: 4px 0;
    white-space: nowrap
 }
@@ -593,27 +564,27 @@ main {
    border-radius: 4px;
    font-size: 11px;
    font-weight: 700;
-   color: #fff
+   color: var(--bg)
 }
 
 .qV {
-   background: var(--ok)
+   background: var(--q-v)
 }
 
 .qE {
-   background: var(--sl)
+   background: var(--q-e)
 }
 
 .qD {
-   background: var(--el)
+   background: var(--q-d)
 }
 
 .qR {
-   background: var(--red)
+   background: var(--q-r)
 }
 
 .qP {
-   background: #7a858c
+   background: var(--q-p)
 }
 
 .scroll {
@@ -627,7 +598,7 @@ table {
 }
 
 th {
-   text-align: left;
+   text-align: start;
    font-size: 12px;
    font-weight: 600;
    color: var(--mut);
@@ -653,7 +624,7 @@ tr.click:hover td {
 
 td.n,
 th.n {
-   text-align: right;
+   text-align: end;
    font-variant-numeric: tabular-nums;
    white-space: nowrap
 }
@@ -880,7 +851,7 @@ th.n {
 }
 
 .tabs button.on {
-   border-color: var(--red);
+   border-color: var(--brand);
    color: var(--ink)
 }
 
@@ -963,7 +934,7 @@ th.n {
    border: 1px solid var(--line);
    border-radius: 4px;
    padding: 0 6px;
-   text-align: right;
+   text-align: end;
    background: var(--card)
 }
 
@@ -978,7 +949,7 @@ th.n {
 
 .mx td:first-child,
 .mx th:first-child {
-   text-align: left
+   text-align: start
 }
 
 

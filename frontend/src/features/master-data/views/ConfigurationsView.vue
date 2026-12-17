@@ -1,57 +1,39 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+import { getApi } from '@/shared/api/createApi';
+import AsyncState from '@/shared/components/AsyncState.vue';
 import PageHeader from '@/shared/components/PageHeader.vue';
-import { configurations } from '@/shared/static/fixtures';
+import { useAsync } from '@/shared/composables/useAsync';
+import { formatNumber } from '@/shared/formatting/format';
+
+/** Prototype Configurations (index.html 617-620) on GET /configs (with meter and component counts). */
+const { t, locale } = useI18n();
+const res = useAsync((s) => getApi().listConfigs(s));
 </script>
 
 <template>
-  <PageHeader
-    title="Device configurations"
-    context="Each configuration defines the measuring components (channels) a meter carries. Every meter gets one measuring component per channel."
-    :reqs="['FR-MDM-002', '5.1 Device Configuration', '5.1 Measuring Component']"
-  />
-
-  <div class="grid g3">
-    <div v-for="c in configurations" :key="c.id" class="card">
-      <h3>{{ c.name }}</h3>
-      <div class="facts">
-        <div>ID<b class="mono">{{ c.id }}</b></div>
-        <div>
-          Service
-          <b>
-            <span class="svc" :class="c.svc === 'E' ? 'e' : 'w'">
-              {{ c.svc === 'E' ? 'Electricity' : 'Water' }}
-            </span>
-          </b>
-        </div>
-        <div>Meters<b>{{ c.meters }}</b></div>
-        <div>Measuring components<b>{{ c.meters * c.channels.length }}</b></div>
-      </div>
+  <PageHeader :title="t('cfg.title')" :context="t('cfg.subtitle')" />
+  <AsyncState v-if="res.loading.value && !res.data.value" kind="loading" :message="t('states.loading')" />
+  <AsyncState v-else-if="res.error.value" kind="error" :message="t(`errors.${res.error.value.kind}`)" :retry-label="t('errors.retry')" @retry="res.load()" />
+  <div v-else class="grid g2">
+    <section v-for="c in res.data.value ?? []" :key="c.id" class="card" :data-testid="`cfg-${c.code}`">
+      <h3>
+        {{ c.code }} — {{ c.name }}
+        <span class="chip" :class="c.serviceType === 'E' ? 'el' : 'wa'">{{ t(`service.${c.serviceType}`) }}</span>
+      </h3>
+      <p class="sm mut">{{ t('cfg.meters', { n: formatNumber(c.meterCount, locale) }) }} · {{ t('cfg.components', { n: formatNumber(c.componentCount, locale) }) }}</p>
       <div class="scroll">
         <table>
-          <thead>
-            <tr>
-              <th>Channel</th>
-              <th>Measurement</th>
-              <th>UOM</th>
-              <th>Type</th>
-            </tr>
-          </thead>
+          <thead><tr><th>{{ t('cfg.columns.channel') }}</th><th>{{ t('cfg.columns.type') }}</th><th>{{ t('cfg.columns.uom') }}</th><th>{{ t('cfg.columns.kind') }}</th><th>{{ t('cfg.columns.interval') }}</th><th>{{ t('cfg.columns.dialMax') }}</th></tr></thead>
           <tbody>
-            <tr v-for="ch in c.channels" :key="ch.code">
-              <td class="mono">{{ ch.code }}</td>
-              <td>{{ ch.mt }}</td>
-              <td>{{ ch.uom }}</td>
-              <td>{{ ch.type }}</td>
+            <tr v-for="ch in c.channels" :key="ch.id">
+              <td class="mono">{{ ch.channelCode }}</td><td>{{ ch.measurementType }}</td><td>{{ ch.uomCode }}</td><td>{{ t(`cfg.kind.${ch.channelKind}`) }}</td>
+              <td>{{ ch.intervalMinutes ? t('cfg.minutes', { n: ch.intervalMinutes }) : '' }}</td><td>{{ ch.dialMax !== null ? formatNumber(ch.dialMax, locale, 3) : '' }}</td>
             </tr>
           </tbody>
         </table>
       </div>
-    </div>
+    </section>
   </div>
-
-  <p class="note" style="margin-top: 16px">
-    Measuring component ID = meter ID + "." + channel code, for example
-    <span class="mono">EM100001.KWH15</span>. Register dial maximum: electricity 999999.9 kWh, water
-    99999.999 m³ (used by the rollover rule).
-  </p>
+  <p class="note" style="margin-top: 14px">{{ t('cfg.note') }}</p>
 </template>

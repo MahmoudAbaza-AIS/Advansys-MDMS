@@ -215,6 +215,12 @@ public static class MasterDataStore
             args["status"] = TypedNull.Of(p.Status);
         }
 
+        // A service point with a meter installed must stay ACTIVE (prototype rule); remove the meter first.
+        if (p.Status != "ACTIVE" && await s.ScalarAsync<long>("SELECT COUNT(*) FROM mdm.install_event WHERE service_point_id = @id AND effective_to_utc IS NULL", new { id = existing.Id }, ct).ConfigureAwait(false) > 0)
+        {
+            throw AppException.Invalid("status", "A service point with an installed meter must stay ACTIVE. Remove the meter first.");
+        }
+
         if (existing.ServiceType != p.ServiceType)
         {
             throw AppException.Invalid("serviceType", "The service type of an existing service point cannot change.");
@@ -244,6 +250,11 @@ public static class MasterDataStore
             "SELECT id, meter_no, serial_no, service_type, device_config_id, manufacturer, model, firmware, status FROM mdm.device WHERE meter_no = @no", new { no = d.MeterNo.Trim() }, ct).ConfigureAwait(false);
         if (existing is null)
         {
+            if (d.Status is "INSTALLED" or "REMOVED")
+            {
+                throw AppException.Invalid("status", "A new meter cannot be INSTALLED or REMOVED: the status follows its installations (record an installation).");
+            }
+
             var dup = await s.ScalarAsync<long?>("SELECT id FROM mdm.device WHERE serial_no = @sn", new { sn = d.SerialNo.Trim() }, ct).ConfigureAwait(false);
             if (dup is not null)
             {
@@ -318,6 +329,11 @@ public static class MasterDataStore
             throw AppException.Conflict("service_type_mismatch", "Meter and service point have different service types.");
         }
 
+        if (i.EffectiveFromUtc > now)
+        {
+            throw AppException.Invalid("effectiveFromUtc", "The installation date cannot be in the future (after the business date).");
+        }
+
         if (dev.Status is "RETIRED" or "FAULTY")
         {
             throw AppException.Conflict("device_not_installable", $"Meter status {dev.Status} cannot be installed.");
@@ -351,6 +367,11 @@ public static class MasterDataStore
         if (effectiveToUtc <= open.EffectiveFromUtc)
         {
             throw AppException.Invalid("effectiveToUtc", "Removal must be after the installation start.");
+        }
+
+        if (effectiveToUtc > now)
+        {
+            throw AppException.Invalid("effectiveToUtc", "The removal date cannot be in the future (after the business date).");
         }
 
         await s.ExecuteAsync(

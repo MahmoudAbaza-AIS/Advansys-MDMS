@@ -1,3 +1,4 @@
+@import './tokens.css';
 @import './prototype.css';
 
 /* Vue glue — keep prototype look; responsive shell + collapsible nav */
@@ -108,11 +109,11 @@ main#main {
 .shell > nav a.on {
   background: var(--card);
   font-weight: 600;
-  box-shadow: inset 3px 0 0 var(--red);
+  box-shadow: inset 3px 0 0 var(--brand);
 }
 [dir='rtl'] .shell > nav a.router-link-active,
 [dir='rtl'] .shell > nav a.on {
-  box-shadow: inset -3px 0 0 var(--red);
+  box-shadow: inset -3px 0 0 var(--brand);
 }
 
 .nav-backdrop {
@@ -322,7 +323,7 @@ main#main {
     display: none;
   }
 
-  #who {
+  #lang {
     max-width: 120px;
   }
 
@@ -356,7 +357,21 @@ main#main {
     gap: 8px;
   }
 
-  #who {
+  #lang {
     max-width: 96px;
   }
 }
+
+/* ---- Phase C shared pieces ---- */
+dl.facts { margin: 0 0 14px; }
+.facts dt { font-size: 12px; color: var(--mut); }
+.facts dd { margin: 2px 0 0; color: var(--ink); font-weight: 600; font-size: 14px; }
+.chip.el { color: var(--el); border-color: color-mix(in srgb, var(--el) 45%, transparent); }
+.chip.wa { color: var(--wa); border-color: color-mix(in srgb, var(--wa) 45%, transparent); }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--brand); cursor: pointer; text-decoration: underline; font: inherit; }
+.linkbtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.q.qM { background: var(--line); }
+.fld.has-error input, .fld.has-error select, .fld.has-error textarea { border-color: var(--red); }
+.fld small { font-size: 12px; }
+.mdms-dialog-title { font-size: 20px; margin: 0; }
+.pager button[disabled] { opacity: 0.5; }

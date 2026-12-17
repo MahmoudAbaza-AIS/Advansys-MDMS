@@ -1,6 +1,6 @@
 # Frontend implementation status
 
-Last updated: 2026-12-13 (frontend session 1).
+Last updated: 2026-12-13 (frontend session 1). **2026-12-16 note:** the backend API now exists (92 endpoints), so "Real API integration — BLOCKED" no longer applies; screens are simply not wired. Current parity: [ui-parity-matrix.md](ui-parity-matrix.md); current check results: [baseline-2026-12-16](../project/evidence/baseline-2026-12-16.md). The "Advansys Light tokens" row below is incorrect: the shipped theme is the prototype palette (red accent, Inter + Source Serif 4).
 
 ## Modes
 

@@ -155,7 +155,7 @@ SELECT 'ingest.max_attempts', '5', 'INT', 'Claims after which a landing message 
 -- @@batch
 
 INSERT INTO mdm.app_setting (setting_key, setting_value, value_type, description)
-SELECT 'vee.max_estimate_gap', '4', 'INT', 'PROPOSED (Q-07): longest run of missing/invalid intervals estimated automatically; longer runs are held.'
+SELECT 'vee.max_estimate_gap', '4', 'INT', 'Informational only, not read by the engine: estimation limits are the MISS rule parameters maxEst and maxInterp of the active rule set (Q-07).'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.app_setting WHERE setting_key = 'vee.max_estimate_gap');
 -- @@batch
 
@@ -167,6 +167,11 @@ SELECT 'billing.max_attempts', '8', 'INT', 'Delivery attempts before an outbox r
 INSERT INTO mdm.app_setting (setting_key, setting_value, value_type, description)
 SELECT 'billing.allow_estimated', 'true', 'BOOL', 'PROPOSED (Q-06): whether estimated intervals may be billed.'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.app_setting WHERE setting_key = 'billing.allow_estimated');
+-- @@batch
+
+INSERT INTO mdm.app_setting (setting_key, setting_value, value_type, description)
+SELECT 'billing.redeliver_corrections', 'false', 'BOOL', 'PROPOSED (Q-06): false = once a period is delivered, a recalculated version of the same service point and period is BLOCKED (prototype idempotency rule); true = deliver it as a correction with its own versioned key.'
+ WHERE NOT EXISTS (SELECT 1 FROM mdm.app_setting WHERE setting_key = 'billing.redeliver_corrections');
 -- @@batch
 
 INSERT INTO mdm.app_setting (setting_key, setting_value, value_type, description)
@@ -770,56 +775,56 @@ SELECT 1, 'ACTIVE', 'Initial rule set. PROPOSED order and parameters (Q-07): fro
 -- @@batch
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'DEV', 'Device and channel known', 'The meter and channel exist in MDMS.', 10, 'A', 'A', 'ERROR', true, true, true, '{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'DEV', 'Device and channel lookup', 'Incoming data must match a known meter and a measuring component of its configuration.', 10, 'A', 'A', 'ERROR', true, true, true, '{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1') AND rule_code = 'DEV');
 -- @@batch
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'INST', 'Installed on the day', 'The meter was installed at a service point on the local day.', 20, 'A', 'A', 'ERROR', true, true, true, '{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'INST', 'Active installation on measurement date', 'The meter must be installed at a service point on the measurement date (effective dating).', 20, 'A', 'A', 'ERROR', true, true, true, '{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1') AND rule_code = 'INST');
 -- @@batch
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'UOM', 'Unit matches channel', 'The unit of measure matches the channel definition.', 30, 'A', 'A', 'ERROR', true, true, true, '{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'UOM', 'Unit of measure match', 'The received unit must equal the channel unit.', 30, 'A', 'A', 'ERROR', true, false, true, '{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1') AND rule_code = 'UOM');
 -- @@batch
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'CNT', 'Interval count', 'The number of intervals matches the local day length (92/96/100 quarter-hours).', 40, 'A', 'I', 'ERROR', true, true, true, '{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'CNT', 'Interval count', 'An interval day must hold the expected number of intervals for the local day (92/96/100 quarter-hours).', 40, 'A', 'I', 'ERROR', true, false, true, '{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1') AND rule_code = 'CNT');
 -- @@batch
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'NEG', 'No negative values', 'Negative interval values are invalid.', 50, 'A', 'I', 'WARNING', true, false, false, '{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'NEG', 'Negative values', 'Negative interval consumption is invalid and is passed to estimation.', 50, 'A', 'I', 'WARNING', true, false, false, '{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1') AND rule_code = 'NEG');
 -- @@batch
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'SPK', 'Spike', 'An interval above factor x the recent average interval is invalid.', 60, 'A', 'I', 'WARNING', true, false, false, '{"factor": 10, "minAverage": 0.01, "historyDays": 7}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'SPK', 'Spike check', 'An interval above factor x the 7-day reference for the same interval is invalid.', 60, 'A', 'I', 'WARNING', true, false, false, '{"factor": 8, "historyDays": 7}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1') AND rule_code = 'SPK');
 -- @@batch
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'MISS', 'Missing intervals', 'Missing or invalid intervals are estimated when the longest gap is short, otherwise the day is held.', 70, 'A', 'I', 'ERROR', true, false, false, '{"maxEstimateGap": 4}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'MISS', 'Missing / invalid interval estimation', 'Estimate missing or invalidated intervals up to a limit; above the limit the day is held for review.', 70, 'A', 'I', 'ERROR', true, false, false, '{"maxEst": 8, "method": "INTERP", "maxInterp": 4, "warnOnEst": 0}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1') AND rule_code = 'MISS');
 -- @@batch
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'ZERO', 'Zero day', 'Zero consumption for the whole day.', 80, 'A', 'I', 'WARNING', true, false, false, '{}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'ZERO', 'Zero consumption day', 'A whole day of zero consumption on an installed meter.', 80, 'A', 'I', 'WARNING', true, false, false, '{}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1') AND rule_code = 'ZERO');
 -- @@batch
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'HILO', 'High/low daily total', 'Daily total far above or below the recent daily average.', 90, 'A', 'I', 'WARNING', true, false, false, '{"highFactor": 5, "lowFactor": 0.1, "historyDays": 7}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'HILO', 'High / low daily consumption', 'Daily total compared with the 7-day average.', 90, 'A', 'I', 'WARNING', true, false, false, '{"hi": 4, "lo": 0.15, "historyDays": 7}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1') AND rule_code = 'HILO');
 -- @@batch
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'REG', 'Register not decreasing', 'The register did not go backwards; a dial rollover is recognised.', 100, 'A', 'S', 'ERROR', true, false, false, '{"rolloverMargin": 0.1}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'REG', 'Register decrease / rollover', 'A register reading below the previous one is an error unless it is a dial rollover.', 100, 'A', 'S', 'ERROR', true, false, false, '{"rollPct": 90}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1') AND rule_code = 'REG');
 -- @@batch
 
 INSERT INTO mdm.vee_rule (rule_set_id, rule_code, name, description, sequence_no, service_type, channel_kind, severity, is_enabled, is_locked, stops_chain, params)
-SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'SUM', 'Register vs intervals', 'The register advance matches the interval sum within a tolerance.', 110, 'A', 'A', 'WARNING', true, false, false, '{"tolerancePct": 2, "toleranceAbs": 0.01}'
+SELECT (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1'), 'SUM', 'Interval vs register consistency', 'The register advance must match the sum of the day''s intervals within tolerance.', 110, 'A', 'S', 'WARNING', true, false, false, '{"tol": 10}'
  WHERE NOT EXISTS (SELECT 1 FROM mdm.vee_rule WHERE rule_set_id = (SELECT id FROM mdm.vee_rule_set WHERE version_no = '1') AND rule_code = 'SUM');
 -- @@batch
