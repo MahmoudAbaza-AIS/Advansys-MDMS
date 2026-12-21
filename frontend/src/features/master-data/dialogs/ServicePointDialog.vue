@@ -129,7 +129,7 @@ const currentMeter = computed(() => d.value?.installs.find((i) => !i.effectiveTo
 
     <section v-if="can(session.permissions, 'meas.view')">
       <h3>{{ t('sp360.chart') }}</h3>
-      <EChart :option="chart" :label="t('sp360.chart')" height="200px" />
+      <EChart :option="chart" :label="t('sp360.chart')" :unit="d.sp.serviceType === 'W' ? 'm³' : 'kWh'" height="200px" />
     </section>
 
     <section class="card">
@@ -167,11 +167,11 @@ const currentMeter = computed(() => d.value?.installs.find((i) => !i.effectiveTo
       <p v-if="!d.usage.items.length" class="sm mut">{{ t('states.empty') }}</p>
       <div v-else class="scroll">
         <table>
-          <thead><tr><th>ID</th><th>{{ t('inst.columns.from') }}</th><th>{{ t('inst.columns.to') }}</th><th>{{ t('field.status') }}</th><th>{{ t('meter360.columns.version') }}</th></tr></thead>
+          <thead><tr><th>{{ t('common.id') }}</th><th>{{ t('inst.columns.from') }}</th><th>{{ t('inst.columns.to') }}</th><th>{{ t('field.status') }}</th><th>{{ t('meter360.columns.version') }}</th></tr></thead>
           <tbody>
             <tr v-for="u in d.usage.items" :key="u.id" class="click" tabindex="0" @click="openUsage(router, u.txnNo)">
               <td class="mono"><bdi>{{ u.txnNo }}</bdi></td><td>{{ formatDate(u.periodStart, locale) }}</td><td>{{ formatDate(u.periodEnd, locale) }}</td>
-              <td><span class="chip" :class="statusTone(u.status)">{{ u.status }}</span></td><td>v{{ u.versionNo }}</td>
+              <td><span class="chip" :class="statusTone(u.status)">{{ t(`statusLabel.${u.status}`, u.status) }}</span></td><td>v{{ u.versionNo }}</td>
             </tr>
           </tbody>
         </table>

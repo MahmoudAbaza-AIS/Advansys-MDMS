@@ -1,10 +1,34 @@
-# Advansys MDMS local stack (PostgreSQL-backed).
-# Increment M1a: database only. API, worker, web, simulator and mock billing are added in later
-# milestones; the simulator and mock billing will run in the "demo" profile.
+# Advansys MDMS stack (PostgreSQL-backed).
 #
-#   cp deploy/.env.example deploy/.env      # then set local passwords (or run deploy/scripts/new-local-env.py)
+#   python deploy/scripts/new-local-env.py          # writes git-ignored deploy/.env with random local passwords
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d db
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile demo up -d --build
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile oidc up -d
+#
+# The Compose project name stays "advansys-mdms" and the database keeps container_name "mdms-db" and volume
+# "mdms-db-data", so `up -d db` reuses the existing local database container and its data.
+# To run an isolated copy beside it, use deploy/docker-compose.isolated.yml (different project, container and volume).
+#
+# Services:
+#   db, db-init, api, worker, frontend, admin-bootstrap   default
+#   hessim, mockbilling, demo-seed                        profile "demo"
+#     (deploy/.env.example sets COMPOSE_PROFILES=demo so a local demo starts them by default)
+#   keycloak                                              profile "oidc" (local OIDC testing only)
+#
+# .NET publish mode for the container images: framework-dependent (the runtime comes from the base image).
 name: advansys-mdms
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app-db: &app-db
+  Mdms__Database__Provider: PostgreSql
+  Mdms__Database__ConnectionString: "Host=db;Port=5432;Database=${MDMS_DB_NAME:-mdms};Username=mdms_app;Password='${MDMS_APP_DB_PASSWORD:-}'"
+  TZ: UTC
 
 services:
   db:
@@ -26,5 +50,265 @@ services:
       timeout: 5s
       retries: 20
 
+  # Installs database/generated/postgresql with dbtool into an empty database and creates the runtime logins
+  # mdms_app, mdms_hes and mdms_report. Skips the installation when mdm.schema_version already exists,
+  # then aligns the runtime login passwords with deploy/.env and runs `dbtool verify`.
+  db-init:
+    image: advansys-mdms/dbtool:${MDMS_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/dbtool.Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${MDMS_DB_NAME:-mdms}
+      PGUSER: ${MDMS_DB_SETUP_USER:-mdms_setup}
+      PGPASSWORD: ${MDMS_DB_SETUP_PASSWORD:?set MDMS_DB_SETUP_PASSWORD in deploy/.env}
+      MDMS_APP_DB_PASSWORD: ${MDMS_APP_DB_PASSWORD:-}
+      MDMS_HES_DB_PASSWORD: ${MDMS_HES_DB_PASSWORD:-}
+      MDMS_REPORT_DB_PASSWORD: ${MDMS_REPORT_DB_PASSWORD:-}
+    restart: "no"
+    logging: *default-logging
+
+  api:
+    image: advansys-mdms/api:${MDMS_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/api.Dockerfile
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *app-db
+      ASPNETCORE_ENVIRONMENT: ${MDMS_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      ApiDocs__Enabled: ${MDMS_API_DOCS_ENABLED:-true}
+      Mdms__Auth__Mode: ${MDMS_AUTH_MODE:-Jwt}
+      Mdms__Auth__SigningKey: ${MDMS_JWT_SIGNING_KEY:-}
+      Mdms__Auth__Issuer: ${MDMS_JWT_ISSUER:-advansys-mdms}
+      Mdms__Auth__Audience: ${MDMS_JWT_AUDIENCE:-advansys-mdms-api}
+      Mdms__Auth__Authority: ${MDMS_OIDC_AUTHORITY:-}
+      Mdms__Auth__ClientId: ${MDMS_OIDC_CLIENT_ID:-mdms-web}
+      Mdms__Auth__RequireHttpsMetadata: ${MDMS_OIDC_REQUIRE_HTTPS:-true}
+      Mdms__Auth__AllowNoAuthDemo: ${MDMS_ALLOW_NO_AUTH_DEMO:-false}
+    ports:
+      - "127.0.0.1:${MDMS_API_PORT:-5237}:8080"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/mdms-http-health", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    logging: *default-logging
+
+  # Creates or resets the local administrator from MDMS_ADMIN_PASSWORD when MDMS_BOOTSTRAP_ADMIN=true.
+  # Disabled by default so a restart does not reset a password that was changed in the application.
+  admin-bootstrap:
+    image: advansys-mdms/api:${MDMS_IMAGE_TAG:-local}
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *app-db
+      MDMS_BOOTSTRAP_ADMIN: ${MDMS_BOOTSTRAP_ADMIN:-false}
+      MDMS_ADMIN_USER: ${MDMS_ADMIN_USER:-admin}
+      MDMS_ADMIN_PASSWORD: ${MDMS_ADMIN_PASSWORD:-}
+    entrypoint: ["/bin/sh", "/usr/local/bin/mdms-admin-bootstrap"]
+    restart: "no"
+    logging: *default-logging
+
+  worker:
+    image: advansys-mdms/worker:${MDMS_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/worker.Dockerfile
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *app-db
+      ASPNETCORE_ENVIRONMENT: ${MDMS_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      Mdms__Worker__BillingBaseUrl: ${MDMS_BILLING_BASE_URL:-http://mockbilling:8080}
+      Mdms__Worker__BillingApiKey: ${MDMS_BILLING_API_KEY:-}
+      Mdms__Worker__WorkerId: mdms-worker-compose
+    ports:
+      - "127.0.0.1:${MDMS_WORKER_PORT:-5238}:8080"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/mdms-http-health", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    logging: *default-logging
+
+  frontend:
+    image: advansys-mdms/frontend:${MDMS_IMAGE_TAG:-local}
+    build:
+      context: ..
+      dockerfile: deploy/docker/frontend.Dockerfile
+      args:
+        VITE_SIM_BASE_URL: ${MDMS_FRONTEND_SIM_BASE_URL:-/sim}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MDMS_WEB_PORT:-8088}:8080"
+    environment:
+      MDMS_API_UPSTREAM: api:8080
+      MDMS_SIM_UPSTREAM: hessim:8080
+      MDMS_KEYCLOAK_UPSTREAM: keycloak:8080
+      MDMS_WEB_PORT: ${MDMS_WEB_PORT:-8088}
+    networks:
+      default:
+        # The API reaches Keycloak through this proxy under the same host name that the browser uses.
+        aliases:
+          - ${MDMS_OIDC_HOST:-mdms.localhost}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    logging: *default-logging
+
+  # Demo only. The simulator refuses to start when ASPNETCORE_ENVIRONMENT=Production unless explicitly allowed.
+  hessim:
+    image: advansys-mdms/hessim:${MDMS_IMAGE_TAG:-local}
+    profiles: ["demo"]
+    build:
+      context: ..
+      dockerfile: deploy/docker/hessim.Dockerfile
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${MDMS_SIM_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      TZ: UTC
+      Simulator__AllowInProduction: "false"
+      Simulator__TimeZone: Africa/Cairo
+      Simulator__ApiKey: ${MDMS_SIM_API_KEY:-}
+      Simulator__Database__Provider: PostgreSql
+      Simulator__Database__ConnectionString: "Host=db;Port=5432;Database=${MDMS_DB_NAME:-mdms};Username=mdms_hes;Password='${MDMS_HES_DB_PASSWORD:-}'"
+      Simulator__Fleet__ElectricityMeters: ${MDMS_SIM_ELECTRICITY_METERS:-1400}
+      Simulator__Fleet__WaterMeters: ${MDMS_SIM_WATER_METERS:-600}
+      Simulator__Feed__AutoStart: "false"
+    ports:
+      - "127.0.0.1:${MDMS_SIM_PORT:-5080}:8080"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/mdms-http-health", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    logging: *default-logging
+
+  # Demo/test receiver for billing determinants. Never a production billing system.
+  mockbilling:
+    image: advansys-mdms/mockbilling:${MDMS_IMAGE_TAG:-local}
+    profiles: ["demo"]
+    build:
+      context: ..
+      dockerfile: deploy/docker/mockbilling.Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${MDMS_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      TZ: UTC
+      MockBilling__DataDirectory: /data
+      MockBilling__ApiKey: ${MDMS_BILLING_API_KEY:-}
+    ports:
+      - "127.0.0.1:${MDMS_BILLING_PORT:-5183}:8080"
+    volumes:
+      - mdms-mockbilling-data:/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/mdms-http-health", "http://127.0.0.1:8080/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    logging: *default-logging
+
+  # Optional synthetic demo data (deploy/scripts/seed-demo.sh). Runs only when MDMS_SEED_DEMO=true,
+  # and refuses to run when MDMS_ENVIRONMENT=Production.
+  demo-seed:
+    image: advansys-mdms/demo-seed:${MDMS_IMAGE_TAG:-local}
+    profiles: ["demo"]
+    build:
+      context: ..
+      dockerfile: deploy/docker/demo-seed.Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+      hessim:
+        condition: service_healthy
+      admin-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      MDMS_SEED_DEMO: ${MDMS_SEED_DEMO:-false}
+      MDMS_ENVIRONMENT: ${MDMS_ENVIRONMENT:-Development}
+      MDMS_SEED_DAYS: ${MDMS_SEED_DAYS:-2}
+      MDMS_SEED_METERS: ${MDMS_SEED_METERS:-}
+      MDMS_API_URL: http://api:8080
+      MDMS_SIM_URL: http://hessim:8080
+      MDMS_ADMIN_USER: ${MDMS_ADMIN_USER:-admin}
+      MDMS_ADMIN_PASSWORD: ${MDMS_ADMIN_PASSWORD:-}
+      MDMS_DEMO_PASSWORD: ${MDMS_DEMO_PASSWORD:-}
+      MDMS_SIM_API_KEY: ${MDMS_SIM_API_KEY:-}
+    restart: "no"
+    logging: *default-logging
+
+  # Local OIDC testing only. Development mode, HTTP, in-memory database.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    profiles: ["oidc"]
+    command: ["start-dev", "--import-realm", "--health-enabled=true"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${MDMS_KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${MDMS_KEYCLOAK_ADMIN_PASSWORD:-}
+      # Public URL is the web application origin; nginx forwards /realms, /resources and /js to Keycloak.
+      KC_HOSTNAME: http://${MDMS_OIDC_HOST:-mdms.localhost}:${MDMS_WEB_PORT:-8088}
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      MDMS_KEYCLOAK_DEMO_PASSWORD: ${MDMS_KEYCLOAK_DEMO_PASSWORD:-}
+      MDMS_WEB_PORT: ${MDMS_WEB_PORT:-8088}
+    volumes:
+      - ./keycloak/mdms-realm.json:/opt/keycloak/data/import/mdms-realm.json:ro
+    ports:
+      - "127.0.0.1:${MDMS_KEYCLOAK_PORT:-8180}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+    restart: unless-stopped
+    logging: *default-logging
+
+  # Sets passwords of the imported local Keycloak users from MDMS_KEYCLOAK_DEMO_PASSWORD.
+  keycloak-init:
+    image: quay.io/keycloak/keycloak:26.4
+    profiles: ["oidc"]
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${MDMS_KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${MDMS_KEYCLOAK_ADMIN_PASSWORD:-}
+      MDMS_KEYCLOAK_DEMO_PASSWORD: ${MDMS_KEYCLOAK_DEMO_PASSWORD:-}
+    volumes:
+      - ./keycloak/set-local-passwords.sh:/opt/mdms/set-local-passwords.sh:ro
+    entrypoint: ["/bin/bash", "/opt/mdms/set-local-passwords.sh"]
+    restart: "no"
+    logging: *default-logging
+
 volumes:
   mdms-db-data:
+  mdms-mockbilling-data:

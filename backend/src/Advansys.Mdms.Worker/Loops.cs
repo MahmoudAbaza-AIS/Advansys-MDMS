@@ -37,8 +37,23 @@ public sealed class WorkerOptions
     /// <summary>Gets or sets the days ahead for which partitions are created.</summary>
     public int PartitionDaysAhead { get; set; } = 14;
 
-    /// <summary>Gets or sets which loops run (comma list; empty = all): ingestion, events, commissioning, commands, usage, billing, housekeeping.</summary>
+    /// <summary>Gets or sets which loops run (comma list; empty = all): ingestion, events, commissioning, commands, usage, billing, housekeeping, archive.</summary>
     public string? Loops { get; set; }
+
+    /// <summary>Gets or sets the directory that receives partition archive files. Defaults to <c>archive</c> under the application directory.</summary>
+    public string? ArchiveDirectory { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a partition with a VERIFIED archive may be dropped.
+    /// False by default: destructive retention stays disabled until an operator enables it explicitly.
+    /// </summary>
+    public bool ArchiveAllowDrop { get; set; }
+
+    /// <summary>Gets or sets the seconds between archive passes.</summary>
+    public int ArchiveIntervalSeconds { get; set; } = 60;
+
+    /// <summary>Directory used for archive files.</summary>
+    public string ResolvedArchiveDirectory => string.IsNullOrWhiteSpace(this.ArchiveDirectory) ? Path.Combine(AppContext.BaseDirectory, "archive") : this.ArchiveDirectory;
 
     /// <summary>Resolved worker id.</summary>
     public string Id => this.WorkerId ?? $"{Environment.MachineName}-{Environment.ProcessId}";
@@ -378,6 +393,26 @@ public sealed class HousekeepingLoop(SqlDb db, WorkerOptions options, ISettings 
 
         await Task.Delay(TimeSpan.FromSeconds(30), this.Clock, ct).ConfigureAwait(false);
         return n;
+    }
+}
+
+/// <summary>
+/// Archive / retention: exports old partitions of tables whose retention policy an administrator enabled, verifies the
+/// files and records the result in mdm.partition_archive. Does nothing while every policy is disabled. Drops a partition
+/// only when Mdms:Worker:ArchiveAllowDrop is true and its archive is VERIFIED.
+/// </summary>
+public sealed class ArchiveLoop(SqlDb db, WorkerOptions options, Advansys.Mdms.Application.Features.Operations.ArchiveJob job, TimeProvider clock, ILogger<ArchiveLoop> logger) : LoopBase("archive", db, options, clock, logger)
+{
+    /// <inheritdoc/>
+    protected override async Task<int> RunOnceAsync(CancellationToken ct)
+    {
+        await using var s = await this.Db.OpenAsync(ct).ConfigureAwait(false);
+        var result = await job.RunAsync(
+            s,
+            new Advansys.Mdms.Application.Features.Operations.ArchiveOptions(this.Options.ResolvedArchiveDirectory, this.Options.ArchiveAllowDrop, "worker:" + this.Options.Id),
+            ct).ConfigureAwait(false);
+        await Task.Delay(TimeSpan.FromSeconds(Math.Max(5, this.Options.ArchiveIntervalSeconds)), this.Clock, ct).ConfigureAwait(false);
+        return result.Changed;
     }
 }
 

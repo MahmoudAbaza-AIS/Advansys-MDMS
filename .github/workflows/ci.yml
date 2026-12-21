@@ -1,0 +1,244 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+  NUGET_XMLDOC_MODE: skip
+
+jobs:
+  dotnet-build:
+    name: .NET build (warnings as errors)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore Advansys.Mdms.slnx
+      - name: Build
+        run: dotnet build Advansys.Mdms.slnx --no-restore -c Release -warnaserror
+
+  unit-tests:
+    name: Unit tests (Advansys.Data, Domain, HesSim)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Advansys.Data
+        run: dotnet test --project shared/tests/Advansys.Data.Tests -c Release
+      - name: Domain (includes Africa/Cairo daylight-saving days)
+        run: dotnet test --project backend/tests/Advansys.Mdms.Domain.Tests -c Release
+      - name: HES simulator
+        run: dotnet test --project hes-simulator/tests/Advansys.HesSim.Tests -c Release
+      - name: Time-zone data for Africa/Cairo
+        shell: pwsh
+        run: ./deploy/windows/check-timezone.ps1
+
+  database-drift:
+    name: dbtool check (generated SQL drift gate)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet run --project database/tools/Advansys.Mdms.DbTool -c Release -- check
+
+  postgres-tests:
+    name: PostgreSQL database tests and integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Docker available
+        run: docker version
+      - name: Database tests (PostgreSQL)
+        run: dotnet test --project database/tests/Advansys.Mdms.Database.Tests -c Release -- --filter-not-trait "Provider=SqlServer"
+      - name: Integration tests (PostgreSQL)
+        run: dotnet test --project backend/tests/Advansys.Mdms.Integration.Tests -c Release
+
+  sqlserver-tests:
+    name: SQL Server database and integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Docker available
+        run: docker version
+      - name: Database tests (SQL Server 2022)
+        run: dotnet test --project database/tests/Advansys.Mdms.Database.Tests -c Release -- --filter-trait "Provider=SqlServer"
+      - name: Integration tests (SQL Server 2022)
+        env:
+          MDMS_IT_PROVIDER: SqlServer
+        run: dotnet test --project backend/tests/Advansys.Mdms.Integration.Tests -c Release
+
+  frontend:
+    name: Frontend (typecheck, lint, unit tests, locale parity, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: npm ci
+        working-directory: frontend
+        run: npm ci
+      - name: Typecheck
+        working-directory: frontend
+        run: npm run typecheck
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Unit tests (Vitest)
+        working-directory: frontend
+        run: npm test
+      - name: Locale parity
+        working-directory: frontend
+        run: npm run locale:parity
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+      - name: Upload frontend build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 7
+
+  control-ui:
+    name: HES simulator control UI build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: hes-simulator/control-ui/package-lock.json
+      - name: npm ci
+        working-directory: hes-simulator/control-ui
+        run: npm ci
+      - name: Build
+        working-directory: hes-simulator/control-ui
+        run: npm run build
+      - name: Control page output exists
+        run: test -f hes-simulator/src/Advansys.HesSim.Service/wwwroot/index.html
+
+  e2e:
+    name: Playwright mock end-to-end tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: npm ci
+        working-directory: frontend
+        run: npm ci
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Mock end-to-end tests
+        working-directory: frontend
+        env:
+          CI: "true"
+        run: npm run test:e2e:mock
+      - name: Upload Playwright results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: |
+            frontend/test-results
+            frontend/playwright-report
+          retention-days: 7
+
+  supply-chain:
+    name: Banned dependencies, licences and SBOM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Restore .NET
+        run: dotnet restore Advansys.Mdms.slnx
+      - name: npm ci (frontend)
+        working-directory: frontend
+        run: npm ci
+      - name: npm ci (control UI)
+        working-directory: hes-simulator/control-ui
+        run: npm ci
+      - name: Banned dependency check
+        shell: pwsh
+        run: ./.github/scripts/check-banned-dependencies.ps1
+      - name: Licence check
+        shell: pwsh
+        run: ./.github/scripts/check-licenses.ps1 -OutputDirectory artifacts/licenses
+      - name: SBOM (CycloneDX)
+        shell: pwsh
+        run: ./.github/scripts/new-sbom.ps1 -OutputDirectory artifacts/sbom
+      - name: Upload licence report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: licence-report
+          path: artifacts/licenses
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload SBOM
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: artifacts/sbom
+          if-no-files-found: warn
+          retention-days: 30
+
+  compose-config:
+    name: Docker Compose configuration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate Compose file with all profiles
+        run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example --profile demo --profile oidc config --quiet
+      - name: Validate isolated override
+        run: docker compose -p advansys-mdms-stack -f deploy/docker-compose.yml -f deploy/docker-compose.isolated.yml --env-file deploy/.env.example config --quiet

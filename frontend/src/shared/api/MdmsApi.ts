@@ -53,6 +53,30 @@ import type {
   SimSettings,
   SimStatus,
   TokenResponse,
+  UsageRequestInput,
+  UsageRequestDto,
+  UsageDetail,
+  OutboxDto,
+  CompletenessRow,
+  ConsumptionRow,
+  AgingRow,
+  ValidationRow,
+  ExistingReport,
+  InventoryRow,
+  InterfaceActivityRow,
+  EstimatedEditedRow,
+  InterfaceDto,
+  SyncInput,
+  SyncResult,
+  UserDto,
+  UserInput,
+  RoleDto,
+  RoleInput,
+  PermissionDto,
+  SettingDto,
+  RetentionDto,
+  JobRunDto,
+  AuditVerification,
 } from './types';
 
 /**
@@ -138,6 +162,53 @@ export interface MdmsApi {
   approveCommand(id: number, rowVersion: number): Promise<RemoteCommand>;
   rejectCommand(id: number, rowVersion: number, reason: string): Promise<RemoteCommand>;
   cancelCommand(id: number, rowVersion: number): Promise<RemoteCommand>;
+
+  // usage and billing (group 4)
+  requestUsage(input: UsageRequestInput): Promise<UsageRequestDto>;
+  listUsageRequests(query: PageQuery, signal?: AbortSignal): Promise<Paged<UsageRequestDto>>;
+  getUsageRequest(id: number, signal?: AbortSignal): Promise<UsageRequestDto>;
+  getUsage(id: number, signal?: AbortSignal): Promise<UsageDetail>;
+  queueUsage(id: number): Promise<boolean>;
+  listOutbox(query: PageQuery & { status?: string }, signal?: AbortSignal): Promise<Paged<OutboxDto>>;
+  retryOutbox(id: number): Promise<boolean>;
+  /** PROPOSED: GET /api/v1/usage/{id}/payload. Resolves to null when the endpoint is absent (404/405). */
+  getUsagePayload(id: number, signal?: AbortSignal): Promise<unknown | null>;
+
+  // reports (group 4); CSV methods return the server file
+  reportCompleteness(from: string, to: string, signal?: AbortSignal): Promise<CompletenessRow[]>;
+  reportConsumption(from: string, to: string, signal?: AbortSignal): Promise<ConsumptionRow[]>;
+  reportExceptionAging(signal?: AbortSignal): Promise<AgingRow[]>;
+  reportValidation(from: string, to: string, signal?: AbortSignal): Promise<ValidationRow[]>;
+  reportCsv(report: ExistingReport, from: string | null, to: string | null): Promise<Blob>;
+  /** PROPOSED: GET /api/v1/reports/meter-inventory. Null when absent. */
+  reportMeterInventory(signal?: AbortSignal): Promise<InventoryRow[] | null>;
+  /** PROPOSED: GET /api/v1/reports/interface-activity?from=&to=. Null when absent. */
+  reportInterfaceActivity(from: string, to: string, signal?: AbortSignal): Promise<InterfaceActivityRow[] | null>;
+  /** PROPOSED: GET /api/v1/reports/estimated-edited?from=&to=. Null when absent. */
+  reportEstimatedEdited(from: string, to: string, signal?: AbortSignal): Promise<EstimatedEditedRow[] | null>;
+  /** PROPOSED CSV of a proposed report endpoint. Null when absent. */
+  proposedReportCsv(report: 'meter-inventory' | 'interface-activity' | 'estimated-edited', from: string | null, to: string | null): Promise<Blob | null>;
+
+  // interfaces
+  listInterfaces(signal?: AbortSignal): Promise<InterfaceDto[]>;
+  syncMasterData(input: SyncInput): Promise<SyncResult>;
+
+  // administration (group 5)
+  listUsers(query: PageQuery, signal?: AbortSignal): Promise<Paged<UserDto>>;
+  saveUser(id: number | null, user: UserInput, rowVersion: number | null): Promise<number>;
+  unlockUser(id: number): Promise<boolean>;
+  listRoles(signal?: AbortSignal): Promise<RoleDto[]>;
+  saveRole(id: number | null, role: RoleInput): Promise<number>;
+  deleteRole(id: number): Promise<boolean>;
+  listPermissions(signal?: AbortSignal): Promise<PermissionDto[]>;
+  listSettings(signal?: AbortSignal): Promise<SettingDto[]>;
+  updateSetting(key: string, value: string): Promise<boolean>;
+  listRetention(signal?: AbortSignal): Promise<RetentionDto[]>;
+  updateRetention(table: string, keepDays: number | null, isEnabled: boolean): Promise<boolean>;
+  listJobs(query: PageQuery & { jobName?: string }, signal?: AbortSignal): Promise<Paged<JobRunDto>>;
+  verifyAudit(signal?: AbortSignal): Promise<AuditVerification>;
+  /** PROPOSED: GET /api/v1/admin/audit/export with the audit filters. Null when absent. */
+  exportAudit(query: AuditQuery): Promise<Blob | null>;
 }
 
 /** HES simulator control API (separate host; reached through VITE_SIM_BASE_URL, default /sim behind the dev proxy). */

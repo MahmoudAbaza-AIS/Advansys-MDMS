@@ -22,6 +22,8 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<ISettings, DbSettings>();
         services.AddSingleton<IPartitionMaintenance, PartitionMaintenance>();
+        services.AddSingleton<IPartitionArchiveStore, PartitionArchiveStore>();
+        services.AddSingleton<Advansys.Mdms.Application.Features.Operations.ArchiveJob>();
         services.AddSingleton(new AuditChain(processName));
         services.AddScoped<UnitOfWork>();
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnitOfWork>());

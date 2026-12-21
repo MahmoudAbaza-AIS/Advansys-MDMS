@@ -6,6 +6,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 var builder = WebApplication.CreateBuilder(args);
+// Runs under the Windows Service Control Manager when started as a service; console and container hosting are unchanged.
+builder.Host.UseWindowsService(o => o.ServiceName = "Advansys MDMS Mock Billing");
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(o => o.UseUtcTimestamp = true);
 var dataDir = builder.Configuration["MockBilling:DataDirectory"] ?? Path.Combine(AppContext.BaseDirectory, "data");
@@ -26,6 +28,21 @@ app.Use(async (ctx, next) =>
 });
 
 app.MapGet("/health/live", () => Results.Text("Healthy", "text/plain"));
+app.MapGet("/health/ready", () =>
+{
+    // Ready when the receipt store directory can be written, so acknowledged receipts can be persisted.
+    try
+    {
+        var probe = Path.Combine(dataDir, ".ready-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(probe, string.Empty);
+        File.Delete(probe);
+        return Results.Json(new { status = "Ready", store = "Writable" });
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        return Results.Json(new { status = "NotReady", store = "NotWritable", error = ex.GetType().Name }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+});
 
 app.MapPost("/api/billing/determinants", async (HttpRequest req) =>
 {

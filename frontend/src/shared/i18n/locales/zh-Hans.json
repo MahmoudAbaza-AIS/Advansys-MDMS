@@ -88,10 +88,12 @@
     "yes": "是",
     "no": "否",
     "optional": "可选",
-    "required": "必填。"
+    "required": "必填。",
+    "id": "ID"
   },
   "_meta": {
-    "review": "needs native review"
+    "review": "needs native review",
+    "translation": "machine-assisted"
   },
   "nav": {
     "overview": "概览",
@@ -290,7 +292,18 @@
     "CANCELLED": "已取消",
     "EXPIRED": "已过期",
     "ACKNOWLEDGED": "已确认",
-    "DRAFT": "草稿"
+    "DRAFT": "草稿",
+    "CALCULATED": "已计算",
+    "QUEUED": "已排队",
+    "BLOCKED": "已阻止",
+    "SUPERSEDED": "已被取代",
+    "ACKED": "已确认",
+    "SENDING": "发送中",
+    "CREATED": "已创建",
+    "UPDATED": "已更新",
+    "UNCHANGED": "未变更",
+    "OK": "正常",
+    "EXECUTED": "已执行"
   },
   "premise": {
     "R": "居民",
@@ -777,5 +790,470 @@
     "cancel": "取消",
     "rejectReason": "拒绝原因",
     "fourEyes": "必须由第二人审批；您不能审批自己的请求。"
+  },
+  "changeType": {
+    "ESTIMATE": "估算",
+    "EDIT": "编辑",
+    "CORRECTION": "修正",
+    "KEPT_EDIT": "保留的编辑",
+    "ACCEPT": "已接受",
+    "REJECT": "已拒绝"
+  },
+  "chart": {
+    "tableAlternative": "以表格显示图表数据",
+    "category": "类别"
+  },
+  "usage": {
+    "title": "用量与计费",
+    "subtitle": "按服务点和周期计算计费要素，检查资格，并将合格的交易发送至计费系统。",
+    "searchPlaceholder": "交易、服务点或账户",
+    "sendAll": "发送所有已计算项",
+    "retryAll": "重试所有失败项",
+    "issues": "{n} 个问题",
+    "calc": {
+      "title": "计算用量",
+      "scope": "范围",
+      "scopeOne": "单个服务点",
+      "scopeE": "所有电力服务点",
+      "scopeW": "所有供水服务点",
+      "scopeAll": "所有服务点",
+      "spPlaceholder": "例如 SP-E-000001",
+      "from": "开始",
+      "to": "结束",
+      "autoQueue": "自动将合格交易加入发送队列",
+      "submit": "计算",
+      "hint": "计算在后台运行。周期最长 62 天，且必须在业务日期之前结束。",
+      "spRequired": "单服务点计算需要输入服务点。",
+      "periodRequired": "请输入周期的开始和结束日期。",
+      "endBeforeStart": "结束日期早于开始日期。",
+      "tooLong": "周期共 {n} 天；最多允许 62 天。",
+      "beforeBusinessDate": "周期必须在业务日期（{date}）之前结束。",
+      "requested": "计算请求 {no} 已提交",
+      "noPermission": "您的角色无法启动用量计算。"
+    },
+    "settings": {
+      "title": "计算设置",
+      "peak": "高峰时段",
+      "peakValue": "17:00–22:00（建议）",
+      "peakNote": "高峰时段来自预置的分时电价计划，属于建议值。目前尚无修改它的接口。",
+      "allowEstimated": "允许计费使用估算值",
+      "allowEstimatedHidden": "仅对可查看应用设置的用户显示。",
+      "failureNote": "无法模拟发送失败：计费连接没有失败开关。",
+      "determinants": "电力计费要素：总电量、高峰和非高峰 kWh、最大 15 分钟需量（kW）、无功电量 kVArh 和平均功率因数。供水：总 m³。计费合同为建议方案（Q-06）。",
+      "openSettings": "打开应用设置"
+    },
+    "requests": {
+      "title": "计算请求",
+      "no": "请求",
+      "scope": "范围",
+      "txns": "交易",
+      "held": "暂扣",
+      "by": "请求人",
+      "at": "请求时间",
+      "empty": "尚无计算请求。"
+    },
+    "columns": {
+      "txn": "交易",
+      "period": "周期",
+      "version": "版本",
+      "quality": "质量（E/D/P）",
+      "calculated": "计算时间"
+    },
+    "bulk": {
+      "sendConfirm": "将所有已计算的交易加入发送至计费系统的队列？重复阻止规则仍然适用。",
+      "retryConfirm": "重试所有失败的发送？每次发送保留原有的幂等键。",
+      "queued": "{n} 笔交易已加入发送队列",
+      "retried": "{n} 次发送已加入重试队列",
+      "nothing": "没有需要处理的项目。",
+      "failed": "{n} 项失败：{detail}"
+    }
+  },
+  "usageDlg": {
+    "unit": "单位",
+    "meters": "表计",
+    "idempotency": "幂等键",
+    "ack": "计费确认",
+    "exchangeNote": "此周期内安装了多块表计（换表）；计费要素合并了所有表计的数据。",
+    "send": "发送至计费",
+    "retry": "重试发送",
+    "recalculate": "重新计算",
+    "recalcRequested": "重新计算请求 {no} 已提交",
+    "queued": "交易已加入发送队列",
+    "retryQueued": "{n} 次发送已加入重试队列",
+    "determinants": "计费要素",
+    "determinant": "要素",
+    "quantity": "数量",
+    "tou": "分时时段",
+    "qualityNote": "估算区间：{e} · 编辑区间：{d} · 缺失区间：{m}",
+    "daily": "每日用量",
+    "dailyUnavailable": "您的角色无法查看每日用量。",
+    "issues": "资格问题（{n}）",
+    "payload": "计费报文",
+    "proposed": "建议",
+    "payloadDerived": "报文接口不可用；以下是根据已存储交易生成的建议表示（Q-06）。",
+    "copyPayload": "复制报文",
+    "copyFailed": "无法将报文复制到剪贴板。",
+    "deliveryLog": "发送日志",
+    "notSent": "尚未发送至计费系统。",
+    "notFound": "未找到用量交易 {no}。"
+  },
+  "billing": {
+    "title": "计费发送",
+    "subtitle": "通过发件箱将用量交易发送至计费系统，显示状态、尝试次数并支持安全重试。",
+    "searchPlaceholder": "幂等键或服务点",
+    "retrySelected": "重试所选项（{n}）",
+    "retryOne": "重试发送 {id}",
+    "outbox": "发件箱",
+    "key": "幂等键",
+    "transaction": "交易",
+    "attempts": "尝试次数",
+    "lastError": "最后错误",
+    "ack": "确认",
+    "nextRetry": "下次尝试"
+  },
+  "ops": {
+    "title": "接口",
+    "subtitle": "与前置系统、主数据、计费系统和身份提供方的接口，以及接口消息日志。",
+    "direction": "方向",
+    "directionCol": "方向",
+    "directions": {
+      "INBOUND": "入站",
+      "OUTBOUND": "出站",
+      "TWO_WAY": "双向",
+      "IN": "入站",
+      "I": "入站",
+      "OUT": "出站",
+      "O": "出站"
+    },
+    "protocol": "协议 / 格式",
+    "last24h": "过去 24 小时",
+    "messages": "{n} 条消息",
+    "failed": "{n} 条失败",
+    "inactive": "未启用",
+    "tbdTitle": "接口详情待确认（TBD）。",
+    "openIngestion": "打开数据接入",
+    "retryFailed": "重试失败的发送",
+    "signInNote": "通过身份提供方登录；账户请见“用户”。",
+    "filterBy": "显示 {code} 的消息",
+    "searchPlaceholder": "消息、记录或详情",
+    "allInterfaces": "所有接口",
+    "allOutcomes": "所有结果",
+    "sync": {
+      "title": "IF-03 主数据同步",
+      "run": "运行同步",
+      "demo": "演示",
+      "demoNote": "IF-03 的演示示例报文。其中包含虚构记录，包括一个故意不完整、会被拒绝的服务点。如有需要，可在发送前修改。",
+      "payload": "同步消息（可编辑 JSON）",
+      "reset": "重置示例",
+      "invalidJson": "消息不是有效的 JSON。",
+      "result": "结果",
+      "summary": "已创建 {created} · 已更新 {updated} · 未变更 {unchanged} · 已拒绝 {rejected}",
+      "done": "同步完成：创建 {created}，更新 {updated}，拒绝 {rejected}",
+      "entity": "记录类型",
+      "key": "键",
+      "noPermission": "您的角色无法运行主数据同步。"
+    }
+  },
+  "reports": {
+    "title": "报表",
+    "subtitle": "带图表和 CSV 导出的运营报表。报表定义待确认（SRS 中为 TBD）。",
+    "select": "报表",
+    "period": "周期",
+    "lastDays": "最近 {n} 天",
+    "export": "导出 CSV",
+    "exportAging": "导出异常账龄 CSV",
+    "exported": "CSV 导出已下载",
+    "derived": "推算",
+    "unavailable": "{report} 不可用：报表接口缺失，且您的角色无法读取源数据。",
+    "truncated": "只能读取部分源数据。",
+    "showing": "显示 {n} 行中的前 200 行。CSV 导出包含所有行。",
+    "names": {
+      "complete": "数据完整性",
+      "excsum": "异常汇总与账龄",
+      "ested": "估算和编辑的数据",
+      "inventory": "表计库存",
+      "consumption": "按区域的用量",
+      "ifact": "接口活动"
+    },
+    "sub": {
+      "complete": "{date} 预期、已接收和最终的通道日。",
+      "excsum": "{from} 至 {to} 的校验结果；图表按账龄显示未结异常。",
+      "ested": "{from} 至 {to} 含估算或编辑区间的通道日。",
+      "inventory": "{n} 块表计，按服务类型、配置和型号统计。",
+      "consumption": "{from} 至 {to} 按区域的用量。",
+      "ifact": "{from} 至 {to} 按接口和结果统计的接口消息。"
+    },
+    "col": {
+      "date": "日期",
+      "expected": "预期",
+      "received": "已接收",
+      "final": "最终",
+      "notFinal": "非最终",
+      "missing": "缺失",
+      "finalPct": "最终比例",
+      "raised": "已产生",
+      "open": "未结",
+      "resolved": "已解决",
+      "waived": "已豁免",
+      "estimated": "估算",
+      "edited": "编辑",
+      "method": "方法",
+      "model": "制造商和型号",
+      "total": "合计",
+      "servicePoints": "服务点",
+      "avgPerSpDay": "每个服务点每日平均",
+      "name": "名称",
+      "messages": "消息"
+    },
+    "inv": {
+      "installed": "已安装",
+      "inStock": "库存",
+      "removed": "已拆除",
+      "faulty": "故障",
+      "retired": "已退役"
+    },
+    "unit": {
+      "channelDays": "通道日",
+      "exceptions": "异常",
+      "intervals": "区间",
+      "meters": "表计",
+      "messages": "消息"
+    },
+    "chart": {
+      "complete": "按服务类型的完整性",
+      "aging": "按账龄和严重程度的未结异常",
+      "ested": "按日的估算和编辑区间",
+      "inventory": "按配置和状态的表计",
+      "consumption": "按区域的用量",
+      "ifact": "按接口和结果的消息"
+    }
+  },
+  "users": {
+    "title": "用户",
+    "subtitle": "用户账户、角色、启用状态和锁定的登录。",
+    "add": "添加用户",
+    "edit": "编辑 {name}",
+    "searchPlaceholder": "用户名或显示名称",
+    "user": "用户",
+    "username": "用户名",
+    "displayName": "显示名称",
+    "email": "电子邮件",
+    "emailInvalid": "请输入有效的电子邮件地址。",
+    "roles": "角色",
+    "rolesFor": "{name} 的角色",
+    "rolesChanged": "{name} 的角色已更新",
+    "rolesUnavailable": "您的角色无法查看角色列表。",
+    "active": "启用",
+    "activeFor": "启用：{name}",
+    "activate": "启用用户",
+    "deactivate": "停用用户",
+    "activateConfirm": "启用 {name}？该用户将可以再次登录。",
+    "deactivateConfirm": "停用 {name}？该用户将无法再登录。",
+    "activated": "{name} 已启用",
+    "deactivated": "{name} 已停用",
+    "selfDeactivate": "您不能停用自己的账户。",
+    "authSource": "登录来源",
+    "local": "本地",
+    "sso": "单点登录",
+    "ssoPassword": "单点登录用户通过身份提供方登录，无需本地密码。",
+    "password": "密码",
+    "newPassword": "新密码（留空则保持当前密码）",
+    "passwordPolicy": "至少 10 个字符，包含大写字母、小写字母和数字。",
+    "lastLogin": "上次登录",
+    "lock": "锁定",
+    "locked": "已锁定",
+    "failedLogins": "{n} 次登录失败",
+    "unlock": "解锁",
+    "unlocked": "{name} 已解锁",
+    "signedIn": "您",
+    "saved": "用户已保存",
+    "matrixHidden": "权限矩阵仅对可查看角色的用户显示。",
+    "authNote": "本地账户使用由 MDMS 存储的密码。单点登录账户由身份提供方进行认证（NFR-SEC-001）。"
+  },
+  "roles": {
+    "title": "角色",
+    "subtitle": "角色及其被授予的权限。",
+    "new": "新建角色",
+    "edit": "编辑角色 {code}",
+    "code": "代码",
+    "codeLength": "代码最多 20 个字符。",
+    "name": "名称",
+    "description": "描述",
+    "type": "类型",
+    "system": "系统",
+    "custom": "自定义",
+    "users": "用户",
+    "grants": "权限",
+    "delete": "删除",
+    "deleteConfirm": "删除自定义角色 {code}？此操作无法撤销。",
+    "deleted": "角色 {code} 已删除",
+    "systemNoDelete": "系统角色不能删除。",
+    "inUse": "该角色已分配给用户，不能删除。",
+    "matrix": "权限矩阵",
+    "manage": "管理角色",
+    "permission": "权限",
+    "granted": "已授予",
+    "notGranted": "未授予",
+    "proposedBadge": "建议",
+    "proposedNote": "角色与权限矩阵尚未批准（Q-04）。标记为“建议”的授权是根据角色描述得出的建议；标记为“管理员”的授权由管理员设置。",
+    "originLegend": "授权来源：建议 = 等待批准的建议，已确认 = 已批准，管理员 = 由管理员设置。",
+    "origin": {
+      "PROPOSED": "建议",
+      "CONFIRMED": "已确认",
+      "ADMIN": "管理员"
+    },
+    "editNote": "授权变更以来源“管理员”记录。矩阵仍未批准（Q-04）。",
+    "saved": "角色已保存"
+  },
+  "settings": {
+    "title": "设置",
+    "subtitle": "业务日期、显示偏好、应用设置、保留策略和后台作业。",
+    "saved": "设置 {key} 已保存",
+    "pageSizeSaved": "此浏览器中的列表现在每页显示 {n} 行。",
+    "businessDate": {
+      "title": "业务日期",
+      "current": "当前业务日期：",
+      "override": "覆盖（仅演示）",
+      "unavailable": "业务日期为显示时区中的今天。不支持修改：仅建议在生产环境以外的演示模式中允许覆盖（Q-16，未决）。"
+    },
+    "display": {
+      "title": "显示",
+      "timeZone": "显示时区",
+      "pageSize": "每页行数",
+      "pageSizeNote": "保存在此浏览器中，并应用于所有列表。"
+    },
+    "demo": {
+      "title": "演示数据",
+      "unavailable": "无法加载或重置演示数据：没有演示数据初始化接口。"
+    },
+    "decisions": {
+      "title": "尚未决定的事项",
+      "Q-04": {
+        "topic": "角色与权限矩阵",
+        "handling": "预置授权标记为“建议”，管理员可以修改。"
+      },
+      "Q-05": {
+        "topic": "保留与清除",
+        "handling": "未假定保留期限；在设置期限之前，保留功能保持禁用。"
+      },
+      "Q-06": {
+        "topic": "计费合同",
+        "handling": "模拟计费使用建议的测试合同（advansys-mdms-determinants/0.1）。"
+      },
+      "Q-07": {
+        "topic": "VEE 规则优先级和参数",
+        "handling": "规则顺序和阈值以“建议”预置，并可按规则集版本配置。"
+      },
+      "Q-10": {
+        "topic": "时区与夏令时",
+        "handling": "显示时区为 Africa/Cairo；必须在每台目标主机上验证时区数据。"
+      },
+      "Q-16": {
+        "topic": "业务日期",
+        "handling": "显示时区中的今天；仅建议在演示模式中允许覆盖。"
+      },
+      "Q-17": {
+        "topic": "手动上传表计读数",
+        "handling": "上传的消息仅在演示和测试环境中通过 HES 模拟器处理。"
+      },
+      "OD-02": {
+        "topic": "选定的 MDMS 产品",
+        "handling": "未作假定（Oracle 参考仅用于功能）。"
+      },
+      "OD-03": {
+        "topic": "源协议",
+        "handling": "模拟的 JSON 消息。"
+      },
+      "OD-08": {
+        "topic": "数据量与容量规划",
+        "handling": "模拟器：350 块表计。"
+      },
+      "NFR-AV-001": {
+        "topic": "可用性、RPO、RTO",
+        "handling": "待定（TBD）。"
+      }
+    },
+    "app": {
+      "title": "应用设置",
+      "key": "键",
+      "value": "值",
+      "type": "类型",
+      "description": "描述",
+      "updated": "更新时间"
+    },
+    "retention": {
+      "title": "保留策略",
+      "note": "保留期限尚未决定。未设置期限时策略保持禁用，数据在删除前会先归档。",
+      "table": "表",
+      "keepDays": "保留（天）",
+      "grain": "分区粒度",
+      "archive": "删除前归档",
+      "enabledCol": "已启用",
+      "enabled": "已启用",
+      "disabled": "已禁用",
+      "noPeriod": "无期限",
+      "invalid": "期限必须是大于零的整数天数。",
+      "periodRequired": "启用保留前请先设置期限。",
+      "confirmTitle": "更改保留策略",
+      "confirm": "将 {table} 的保留策略更改为 {days} 天，{state}？保留策略可能导致数据在归档后被删除。",
+      "saved": "{table} 的保留策略已保存"
+    },
+    "jobs": {
+      "title": "后台作业",
+      "name": "作业",
+      "started": "开始",
+      "finished": "结束",
+      "items": "项目数"
+    }
+  },
+  "audit": {
+    "title": "审计日志",
+    "subtitle": "包含变更前后值的安全和变更事件，由哈希链保护。",
+    "col": {
+      "time": "时间",
+      "user": "用户",
+      "role": "角色",
+      "action": "操作",
+      "record": "记录",
+      "note": "备注",
+      "change": "变更前 → 变更后"
+    },
+    "filters": {
+      "user": "用户名（精确）",
+      "action": "操作（精确）",
+      "entityType": "记录类型（精确）",
+      "entityId": "记录 ID（精确）",
+      "hint": "筛选条件精确匹配用户名、操作、记录类型和记录 ID。"
+    },
+    "verify": {
+      "button": "验证哈希链",
+      "ok": "哈希链完整：已检查 {n} 条记录",
+      "failed": "哈希链验证发现 {n} 个问题",
+      "chains": "{n} 条链"
+    },
+    "exported": "审计日志已导出",
+    "exportPartial": "导出包含 {total} 条记录中的 {n} 条。",
+    "entry": {
+      "before": "变更前",
+      "after": "变更后",
+      "ip": "客户端 IP",
+      "chain": "链",
+      "prevHash": "前一哈希",
+      "hash": "行哈希",
+      "notFound": "在最近的记录中未找到该审计条目。"
+    }
+  },
+  "trace": {
+    "title": "需求追溯",
+    "subtitle": "需求追溯文档于 {date} 记录的 SRS 需求。状态反映该时间点的情况。",
+    "col": {
+      "id": "ID",
+      "title": "需求",
+      "source": "来源",
+      "path": "实现",
+      "status": "实现状态",
+      "verification": "验证"
+    },
+    "note": "需求标题和状态按项目追溯文档中的记录显示。打开相关页面可查看当前行为。"
   }
 }

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Load benchmark harness (MDMS-12). Runs only against a disposable PostgreSQL container that it starts itself
+    through Testcontainers and removes when it finishes. It accepts no connection string, so it cannot be pointed
+    at an existing or production database.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Advansys.Mdms.Load</RootNamespace>
+    <AssemblyName>mdms-load</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\backend\src\Advansys.Mdms.Worker\Advansys.Mdms.Worker.csproj" />
+    <ProjectReference Include="..\..\..\backend\src\Advansys.Mdms.Infrastructure\Advansys.Mdms.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\database\tools\Advansys.Mdms.DbTool\Advansys.Mdms.DbTool.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Mdms.Landing\Advansys.Mdms.Landing.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data.PostgreSql\Advansys.Data.PostgreSql.csproj" />
+  </ItemGroup>
+</Project>

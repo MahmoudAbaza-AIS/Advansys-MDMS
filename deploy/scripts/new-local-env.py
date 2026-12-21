@@ -21,7 +21,8 @@ def main() -> int:
     for line in (DEPLOY / ".env.example").read_text(encoding="utf-8").splitlines():
         if "=CHANGE_ME" in line:
             key = line.split("=", 1)[0]
-            line = f"{key}={secrets.token_urlsafe(24)}"
+            # The suffix guarantees upper case, lower case and a digit (administrator password policy).
+            line = f"{key}={secrets.token_urlsafe(24)}Aa1"
         lines.append(line)
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"Wrote {target} with random local passwords.")

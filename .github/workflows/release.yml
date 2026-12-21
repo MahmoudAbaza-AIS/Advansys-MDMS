@@ -1,0 +1,61 @@
+name: Release package
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to record in the archive name and manifest (default from Directory.Build.props)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build release ZIP
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Determine version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $v = $env:INPUT_VERSION
+          if (-not $v -and $env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME -replace '^v', '' }
+          if ($v) { "version=$v" >> $env:GITHUB_OUTPUT } else { "version=" >> $env:GITHUB_OUTPUT }
+      - name: Create release archive
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ($env:RELEASE_VERSION) {
+            ./deploy/scripts/package-release.ps1 -OutputDirectory artifacts/release -Version $env:RELEASE_VERSION
+          } else {
+            ./deploy/scripts/package-release.ps1 -OutputDirectory artifacts/release
+          }
+      - name: Verify release archive
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem artifacts/release -Filter 'Advansys-MDMS-*.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'Release archive was not created.' }
+          ./deploy/scripts/verify-release.ps1 -Archive $zip.FullName
+          (Get-FileHash $zip.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $zip.Name | Set-Content -NoNewline "artifacts/release/$($zip.Name).sha256"
+      - name: Upload release archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.sha }}
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 90

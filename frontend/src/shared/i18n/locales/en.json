@@ -88,10 +88,12 @@
     "yes": "Yes",
     "no": "No",
     "optional": "optional",
-    "required": "Required."
+    "required": "Required.",
+    "id": "ID"
   },
   "_meta": {
-    "review": "source"
+    "review": "source",
+    "translation": "source"
   },
   "nav": {
     "overview": "Overview",
@@ -290,7 +292,18 @@
     "CANCELLED": "Cancelled",
     "EXPIRED": "Expired",
     "ACKNOWLEDGED": "Acknowledged",
-    "DRAFT": "Draft"
+    "DRAFT": "Draft",
+    "CALCULATED": "Calculated",
+    "QUEUED": "Queued",
+    "BLOCKED": "Blocked",
+    "SUPERSEDED": "Superseded",
+    "ACKED": "Acknowledged",
+    "SENDING": "Sending",
+    "CREATED": "Created",
+    "UPDATED": "Updated",
+    "UNCHANGED": "Unchanged",
+    "OK": "OK",
+    "EXECUTED": "Executed"
   },
   "premise": {
     "R": "Residential",
@@ -777,5 +790,470 @@
     "cancel": "Cancel",
     "rejectReason": "Reason for rejecting",
     "fourEyes": "A second person must approve; you cannot approve your own request."
+  },
+  "changeType": {
+    "ESTIMATE": "Estimate",
+    "EDIT": "Edit",
+    "CORRECTION": "Correction",
+    "KEPT_EDIT": "Edit kept",
+    "ACCEPT": "Accepted",
+    "REJECT": "Rejected"
+  },
+  "chart": {
+    "tableAlternative": "Show chart data as a table",
+    "category": "Category"
+  },
+  "usage": {
+    "title": "Usage & billing",
+    "subtitle": "Calculate billing determinants per service point and period, check eligibility and send eligible transactions to billing.",
+    "searchPlaceholder": "Transaction, service point or account",
+    "sendAll": "Send all calculated",
+    "retryAll": "Retry all failed",
+    "issues": "{n} issue(s)",
+    "calc": {
+      "title": "Calculate usage",
+      "scope": "Scope",
+      "scopeOne": "One service point",
+      "scopeE": "All electricity service points",
+      "scopeW": "All water service points",
+      "scopeAll": "All service points",
+      "spPlaceholder": "e.g. SP-E-000001",
+      "from": "From",
+      "to": "To",
+      "autoQueue": "Queue eligible transactions for delivery automatically",
+      "submit": "Calculate",
+      "hint": "The calculation runs in the background. The period can cover at most 62 days and must end before the business date.",
+      "spRequired": "Enter a service point for a single-service-point calculation.",
+      "periodRequired": "Enter the start and end of the period.",
+      "endBeforeStart": "The end date is before the start date.",
+      "tooLong": "The period covers {n} days; at most 62 days are allowed.",
+      "beforeBusinessDate": "The period must end before the business date ({date}).",
+      "requested": "Calculation request {no} submitted",
+      "noPermission": "Your role cannot start usage calculations."
+    },
+    "settings": {
+      "title": "Calculation settings",
+      "peak": "Peak window",
+      "peakValue": "17:00–22:00 (PROPOSED)",
+      "peakNote": "The peak window comes from the seeded time-of-use schedule and is a proposal. There is no endpoint to change it yet.",
+      "allowEstimated": "Allow estimated values for billing",
+      "allowEstimatedHidden": "Visible to users who can view application settings.",
+      "failureNote": "Simulated delivery failure is not available: the billing connection has no failure switch.",
+      "determinants": "Electricity determinants: total, peak and off-peak kWh, maximum 15-minute demand (kW), reactive kVArh and average power factor. Water: total m³. The billing contract is PROPOSED (Q-06).",
+      "openSettings": "Open application settings"
+    },
+    "requests": {
+      "title": "Calculation requests",
+      "no": "Request",
+      "scope": "Scope",
+      "txns": "Transactions",
+      "held": "Held",
+      "by": "Requested by",
+      "at": "Requested",
+      "empty": "No calculation requests yet."
+    },
+    "columns": {
+      "txn": "Transaction",
+      "period": "Period",
+      "version": "Version",
+      "quality": "Quality (E/D/P)",
+      "calculated": "Calculated"
+    },
+    "bulk": {
+      "sendConfirm": "Queue every calculated transaction for delivery to billing? Duplicate blocking still applies.",
+      "retryConfirm": "Retry every failed delivery? Each delivery keeps its original idempotency key.",
+      "queued": "{n} transaction(s) queued for delivery",
+      "retried": "{n} delivery(ies) queued for retry",
+      "nothing": "There is nothing to process.",
+      "failed": "{n} item(s) failed: {detail}"
+    }
+  },
+  "usageDlg": {
+    "unit": "Unit",
+    "meters": "Meters",
+    "idempotency": "Idempotency key",
+    "ack": "Billing acknowledgement",
+    "exchangeNote": "More than one meter was installed during this period (meter exchange); the determinants combine all of them.",
+    "send": "Send to billing",
+    "retry": "Retry delivery",
+    "recalculate": "Recalculate",
+    "recalcRequested": "Recalculation request {no} submitted",
+    "queued": "Transaction queued for delivery",
+    "retryQueued": "{n} delivery(ies) queued for retry",
+    "determinants": "Billing determinants",
+    "determinant": "Determinant",
+    "quantity": "Quantity",
+    "tou": "Time of use",
+    "qualityNote": "Estimated intervals: {e} · Edited intervals: {d} · Missing intervals: {m}",
+    "daily": "Daily consumption",
+    "dailyUnavailable": "Daily consumption is not available for your role.",
+    "issues": "Eligibility issues ({n})",
+    "payload": "Billing payload",
+    "proposed": "PROPOSED",
+    "payloadDerived": "The payload endpoint is not available; this is a proposed representation built from the stored transaction (Q-06).",
+    "copyPayload": "Copy payload",
+    "copyFailed": "The payload could not be copied to the clipboard.",
+    "deliveryLog": "Delivery log",
+    "notSent": "Not sent to billing yet.",
+    "notFound": "Usage transaction {no} was not found."
+  },
+  "billing": {
+    "title": "Billing delivery",
+    "subtitle": "Delivery of usage transactions to billing through the outbox, with status, attempts and safe retry.",
+    "searchPlaceholder": "Idempotency key or service point",
+    "retrySelected": "Retry selected ({n})",
+    "retryOne": "Retry delivery {id}",
+    "outbox": "Outbox",
+    "key": "Idempotency key",
+    "transaction": "Transaction",
+    "attempts": "Attempts",
+    "lastError": "Last error",
+    "ack": "Acknowledgement",
+    "nextRetry": "Next attempt"
+  },
+  "ops": {
+    "title": "Interfaces",
+    "subtitle": "Interfaces with the head-end systems, master data, billing and the identity provider, and the log of interface messages.",
+    "direction": "Direction",
+    "directionCol": "Direction",
+    "directions": {
+      "INBOUND": "Inbound",
+      "OUTBOUND": "Outbound",
+      "TWO_WAY": "Two-way",
+      "IN": "Inbound",
+      "I": "Inbound",
+      "OUT": "Outbound",
+      "O": "Outbound"
+    },
+    "protocol": "Protocol / format",
+    "last24h": "Last 24 hours",
+    "messages": "{n} messages",
+    "failed": "{n} failed",
+    "inactive": "Inactive",
+    "tbdTitle": "Interface details are to be confirmed (TBD).",
+    "openIngestion": "Open ingestion",
+    "retryFailed": "Retry failed deliveries",
+    "signInNote": "Sign-in through the identity provider; see Users for accounts.",
+    "filterBy": "Show messages of {code}",
+    "searchPlaceholder": "Message, record or detail",
+    "allInterfaces": "All interfaces",
+    "allOutcomes": "All outcomes",
+    "sync": {
+      "title": "IF-03 master-data synchronisation",
+      "run": "Run synchronisation",
+      "demo": "DEMO",
+      "demoNote": "Demo sample payload for IF-03. It contains fictional records, including one incomplete service point that is rejected on purpose. Edit it before sending if needed.",
+      "payload": "Synchronisation message (editable JSON)",
+      "reset": "Reset sample",
+      "invalidJson": "The message is not valid JSON.",
+      "result": "Result",
+      "summary": "Created {created} · Updated {updated} · Unchanged {unchanged} · Rejected {rejected}",
+      "done": "Synchronisation finished: {created} created, {updated} updated, {rejected} rejected",
+      "entity": "Record type",
+      "key": "Key",
+      "noPermission": "Your role cannot run master-data synchronisation."
+    }
+  },
+  "reports": {
+    "title": "Reports",
+    "subtitle": "Operational reports with charts and CSV export. Report definitions are to be confirmed (TBD in the SRS).",
+    "select": "Report",
+    "period": "Period",
+    "lastDays": "Last {n} days",
+    "export": "Export CSV",
+    "exportAging": "Export exception ageing CSV",
+    "exported": "CSV export downloaded",
+    "derived": "Derived",
+    "unavailable": "{report} is not available: the report endpoint is missing and your role cannot read the source data.",
+    "truncated": "Only part of the source data could be read.",
+    "showing": "Showing the first 200 of {n} rows. The CSV export contains all rows.",
+    "names": {
+      "complete": "Data completeness",
+      "excsum": "Exception summary and ageing",
+      "ested": "Estimated and edited data",
+      "inventory": "Meter inventory",
+      "consumption": "Consumption by district",
+      "ifact": "Interface activity"
+    },
+    "sub": {
+      "complete": "Channel-days expected, received and final on {date}.",
+      "excsum": "Validation results from {from} to {to}; the chart shows open exceptions by age.",
+      "ested": "Channel-days with estimated or edited intervals from {from} to {to}.",
+      "inventory": "{n} meters by service type, configuration and model.",
+      "consumption": "Consumption by district from {from} to {to}.",
+      "ifact": "Interface messages by interface and outcome from {from} to {to}."
+    },
+    "col": {
+      "date": "Date",
+      "expected": "Expected",
+      "received": "Received",
+      "final": "Final",
+      "notFinal": "Not final",
+      "missing": "Missing",
+      "finalPct": "Final %",
+      "raised": "Raised",
+      "open": "Open",
+      "resolved": "Resolved",
+      "waived": "Waived",
+      "estimated": "Estimated",
+      "edited": "Edited",
+      "method": "Method",
+      "model": "Manufacturer and model",
+      "total": "Total",
+      "servicePoints": "Service points",
+      "avgPerSpDay": "Average per service point and day",
+      "name": "Name",
+      "messages": "Messages"
+    },
+    "inv": {
+      "installed": "Installed",
+      "inStock": "In stock",
+      "removed": "Removed",
+      "faulty": "Faulty",
+      "retired": "Retired"
+    },
+    "unit": {
+      "channelDays": "channel-days",
+      "exceptions": "exceptions",
+      "intervals": "intervals",
+      "meters": "meters",
+      "messages": "messages"
+    },
+    "chart": {
+      "complete": "Completeness by service type",
+      "aging": "Open exceptions by age and severity",
+      "ested": "Estimated and edited intervals by day",
+      "inventory": "Meters by configuration and status",
+      "consumption": "Consumption by district",
+      "ifact": "Messages by interface and outcome"
+    }
+  },
+  "users": {
+    "title": "Users",
+    "subtitle": "User accounts, roles, activation and locked sign-ins.",
+    "add": "Add user",
+    "edit": "Edit {name}",
+    "searchPlaceholder": "User name or display name",
+    "user": "User",
+    "username": "User name",
+    "displayName": "Display name",
+    "email": "Email",
+    "emailInvalid": "Enter a valid email address.",
+    "roles": "Roles",
+    "rolesFor": "Roles of {name}",
+    "rolesChanged": "Roles of {name} updated",
+    "rolesUnavailable": "The role list is not available for your role.",
+    "active": "Active",
+    "activeFor": "Active: {name}",
+    "activate": "Activate user",
+    "deactivate": "Deactivate user",
+    "activateConfirm": "Activate {name}? The user will be able to sign in again.",
+    "deactivateConfirm": "Deactivate {name}? The user will no longer be able to sign in.",
+    "activated": "{name} activated",
+    "deactivated": "{name} deactivated",
+    "selfDeactivate": "You cannot deactivate your own account.",
+    "authSource": "Sign-in source",
+    "local": "Local",
+    "sso": "Single sign-on",
+    "ssoPassword": "Single sign-on users sign in through the identity provider; no local password is needed.",
+    "password": "Password",
+    "newPassword": "New password (leave empty to keep the current one)",
+    "passwordPolicy": "At least 10 characters with an upper-case letter, a lower-case letter and a digit.",
+    "lastLogin": "Last sign-in",
+    "lock": "Lock",
+    "locked": "Locked",
+    "failedLogins": "{n} failed sign-in(s)",
+    "unlock": "Unlock",
+    "unlocked": "{name} unlocked",
+    "signedIn": "You",
+    "saved": "User saved",
+    "matrixHidden": "The permission matrix is visible to users who can view roles.",
+    "authNote": "Local accounts use a password stored by MDMS. Single sign-on accounts are authenticated by the identity provider (NFR-SEC-001)."
+  },
+  "roles": {
+    "title": "Roles",
+    "subtitle": "Roles and the permissions granted to them.",
+    "new": "New role",
+    "edit": "Edit role {code}",
+    "code": "Code",
+    "codeLength": "The code can have at most 20 characters.",
+    "name": "Name",
+    "description": "Description",
+    "type": "Type",
+    "system": "System",
+    "custom": "Custom",
+    "users": "Users",
+    "grants": "Permissions",
+    "delete": "Delete",
+    "deleteConfirm": "Delete the custom role {code}? This cannot be undone.",
+    "deleted": "Role {code} deleted",
+    "systemNoDelete": "System roles cannot be deleted.",
+    "inUse": "The role is assigned to users and cannot be deleted.",
+    "matrix": "Permission matrix",
+    "manage": "Manage roles",
+    "permission": "Permission",
+    "granted": "Granted",
+    "notGranted": "Not granted",
+    "proposedBadge": "PROPOSED",
+    "proposedNote": "The role-to-permission matrix is not approved yet (Q-04). Grants marked PROPOSED are proposals derived from the role descriptions; grants marked ADMIN were set by an administrator.",
+    "originLegend": "Grant origin: PROPOSED = proposal awaiting approval, CONFIRMED = approved, ADMIN = set by an administrator.",
+    "origin": {
+      "PROPOSED": "PROPOSED",
+      "CONFIRMED": "CONFIRMED",
+      "ADMIN": "ADMIN"
+    },
+    "editNote": "Changes to grants are recorded with origin ADMIN. The matrix remains unapproved (Q-04).",
+    "saved": "Role saved"
+  },
+  "settings": {
+    "title": "Settings",
+    "subtitle": "Business date, display preferences, application settings, retention policies and background jobs.",
+    "saved": "Setting {key} saved",
+    "pageSizeSaved": "Lists now show {n} rows per page in this browser.",
+    "businessDate": {
+      "title": "Business date",
+      "current": "Current business date:",
+      "override": "Override (demo only)",
+      "unavailable": "The business date is today in the display time zone. Changing it is not supported: an override is proposed only for demo mode outside Production (Q-16, open)."
+    },
+    "display": {
+      "title": "Display",
+      "timeZone": "Display time zone",
+      "pageSize": "Rows per page",
+      "pageSizeNote": "Stored in this browser and applied to all lists."
+    },
+    "demo": {
+      "title": "Demo data",
+      "unavailable": "Loading or resetting demo data is not available: there is no demo-seed endpoint."
+    },
+    "decisions": {
+      "title": "Decisions still open",
+      "Q-04": {
+        "topic": "Role-to-permission matrix",
+        "handling": "Seeded grants are marked PROPOSED and can be edited by an administrator."
+      },
+      "Q-05": {
+        "topic": "Retention and purge",
+        "handling": "No period assumed; retention stays disabled until a period is set."
+      },
+      "Q-06": {
+        "topic": "Billing contract",
+        "handling": "Mock billing uses a proposed test contract (advansys-mdms-determinants/0.1)."
+      },
+      "Q-07": {
+        "topic": "VEE rule precedence and parameters",
+        "handling": "Rule order and thresholds are seeded as PROPOSED and configurable per rule-set version."
+      },
+      "Q-10": {
+        "topic": "Time zone and DST",
+        "handling": "Africa/Cairo is the display time zone; time-zone data must be verified on each target host."
+      },
+      "Q-16": {
+        "topic": "Business date",
+        "handling": "Today in the display time zone; an override is proposed only for demo mode."
+      },
+      "Q-17": {
+        "topic": "Manual upload of meter readings",
+        "handling": "Uploaded messages go through the HES simulator in demo and test environments only."
+      },
+      "OD-02": {
+        "topic": "Selected MDMS product",
+        "handling": "Not assumed (the Oracle reference is functional only)."
+      },
+      "OD-03": {
+        "topic": "Source protocol",
+        "handling": "Simulated JSON messages."
+      },
+      "OD-08": {
+        "topic": "Volumes and sizing",
+        "handling": "Simulator: 350 meters."
+      },
+      "NFR-AV-001": {
+        "topic": "Availability, RPO, RTO",
+        "handling": "TBD."
+      }
+    },
+    "app": {
+      "title": "Application settings",
+      "key": "Key",
+      "value": "Value",
+      "type": "Type",
+      "description": "Description",
+      "updated": "Updated"
+    },
+    "retention": {
+      "title": "Retention policies",
+      "note": "Retention periods are not decided. A policy stays disabled unless a period is set, and data is archived before it is dropped.",
+      "table": "Table",
+      "keepDays": "Keep (days)",
+      "grain": "Partition grain",
+      "archive": "Archive before drop",
+      "enabledCol": "Enabled",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "noPeriod": "No period",
+      "invalid": "The period must be a whole number of days greater than zero.",
+      "periodRequired": "Set a period before enabling retention.",
+      "confirmTitle": "Change retention policy",
+      "confirm": "Change the retention policy of {table} to {days} day(s), {state}? Retention can lead to data being removed after archiving.",
+      "saved": "Retention policy of {table} saved"
+    },
+    "jobs": {
+      "title": "Background jobs",
+      "name": "Job",
+      "started": "Started",
+      "finished": "Finished",
+      "items": "Items"
+    }
+  },
+  "audit": {
+    "title": "Audit log",
+    "subtitle": "Security and change events with before and after values, protected by a hash chain.",
+    "col": {
+      "time": "Time",
+      "user": "User",
+      "role": "Role",
+      "action": "Action",
+      "record": "Record",
+      "note": "Note",
+      "change": "Before → after"
+    },
+    "filters": {
+      "user": "User name (exact)",
+      "action": "Action (exact)",
+      "entityType": "Record type (exact)",
+      "entityId": "Record ID (exact)",
+      "hint": "Filters match the exact user name, action, record type and record ID."
+    },
+    "verify": {
+      "button": "Verify chain",
+      "ok": "Hash chain intact: {n} entries checked",
+      "failed": "Hash chain verification found {n} problem(s)",
+      "chains": "{n} chain(s)"
+    },
+    "exported": "Audit log exported",
+    "exportPartial": "The export contains {n} of {total} entries.",
+    "entry": {
+      "before": "Before",
+      "after": "After",
+      "ip": "Client IP",
+      "chain": "Chain",
+      "prevHash": "Previous hash",
+      "hash": "Row hash",
+      "notFound": "The audit entry was not found in the most recent entries."
+    }
+  },
+  "trace": {
+    "title": "Requirements traceability",
+    "subtitle": "SRS requirements as recorded in the requirements traceability document on {date}. Statuses reflect that snapshot.",
+    "col": {
+      "id": "ID",
+      "title": "Requirement",
+      "source": "Source",
+      "path": "Implementation",
+      "status": "Implementation status",
+      "verification": "Verification"
+    },
+    "note": "Requirement titles and statuses are shown as recorded in the project traceability document. Open the related screen to see the current behaviour."
   }
 }

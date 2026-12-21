@@ -1,5 +1,51 @@
 # Gap matrix — 32 architecture decisions
 
+## Update 2026-12-21
+
+Evidence: [evidence/release-2026-12-21.md](evidence/release-2026-12-21.md). Revision `4bb4c4b` plus uncommitted changes.
+The matrix below this section is the 2026-12-16 record. This section replaces its verdicts for the decisions listed.
+
+| # | Part | Verdict 2026-12-21 | Evidence | Remaining |
+|---|---|---|---|---|
+| 1 | Versioned ZIP + manifest + checksums | PARTIAL | `deploy/scripts/package-release.ps1` and `verify-release.ps1`; clean-extract verification ended with `PASS: release archive verified` | Archive records `workingTreeDirty: true` until the release candidate is committed |
+| 3 | M1 Architecture + DB | MET | Archive job with verified-before-drop tests; C4 levels 3–4 and sequence diagrams | Retention periods Q-05 |
+| 3 | M4 Frontend | PARTIAL | 23 navigation routes on the real API, Playwright real API 6/6 | Native language review |
+| 3 | M5 Deployment / docs / packaging | PARTIAL | Full Compose stack healthy; IIS guide; GitHub Actions workflows; draft Word set; release ZIP | GitHub run, IIS runtime, Word template Q-02, release candidate commit |
+| 4 | Every dependency free/OSS, inventoried | PARTIAL | Licence check PASS; CycloneDX SBOM for .NET, frontend and control UI; refreshed technology inventory | SqlClient SNI licence flag; Oracle Q-09 |
+| 6 | CQRS + in-house mediator | MET | `MediatorTests` in Domain tests, 83/83 | — |
+| 7 | SQL Server provider | MET | Database tests 13/13; application integration 25/25 with `MDMS_IT_PROVIDER=SqlServer` | — |
+| 7 | Oracle provider | PARTIAL (BLOCKED by policy) | SQL text unit tests | Runtime blocked pending Q-09 |
+| 7 | ODBC provider | MET | 6/6 against PostgreSQL 16.16 through psqlODBC | ODBC against SQL Server NOT RUN; certified pair Q-13 |
+| 12 | Designed for 1,000,000+ meters | PARTIAL | [sizing-model.md](../technical/sizing-model.md); benchmark with 2,000 meters | 1,000,000-meter load test NOT RUN |
+| 13 | Date partitioning | PARTIAL | PostgreSQL and SQL Server database tests PASS | Oracle runtime |
+| 13 | Partition archiving | MET | Worker loop `archive`; tests for disabled policies, verified archive and failed archive; drop requires `ArchiveAllowDrop` | Retention periods Q-05 |
+| 16 | Provider configurable; full tests PG, smoke on others | PARTIAL | PostgreSQL and SQL Server integration 25/25 each | Oracle |
+| 20 | Apache ECharts | MET | Charts in dashboard, meter, service point, measurement, IMD, exception and usage dialogs, and reports; Playwright chart test | — |
+| 21 | Six locales, RTL ar/ur | PARTIAL | Module screens translated; Playwright checked RTL and Arabic-script text on every route in Arabic and Urdu | Native language review |
+| 22 | OIDC (Keycloak default) | MET (Keycloak) | Browser authorization code with PKCE against Keycloak 26.4.7; API accepted the token | Entra ID and AD FS NOT RUN |
+| 23 | Admin-editable | PARTIAL | Roles screen lists, creates, edits and deletes roles and edits permissions through the API | Matrix approval Q-04 |
+| 24 | All of the above in the UI | MET | Usage, interfaces, reports, billing delivery and administration on the real API | — |
+| 27 | Docker Compose full stack | MET | API, worker, frontend, HES simulator, mock billing healthy | — |
+| 27 | Windows Server / IIS guide | PARTIAL | Guide and service scripts; published processes answered health checks | IIS runtime and service registration NOT RUN |
+| 28 | GitHub Actions | PARTIAL | `ci.yml` and `release.yml`; steps passed locally | Run on GitHub NOT RUN |
+| 29 | Backend xUnit | MET | Domain 83/83 including usage calculator, audit hash and mediator tests; integration 25/25 | — |
+| 29 | Frontend Vitest + Playwright | MET | Vitest 199/199; Playwright mock 3/3, real API 6/6, OIDC 1/1 in installed Chrome | — |
+| 30 | Markdown / diagram sources, ADRs | MET | C4 levels 1–4, sequence diagrams, deployment diagram, user guide, deployment guides | — |
+| 30 | Word on the Advansys template | PARTIAL | Template supplied (Q-02 resolved); seven documents generated on it by `tools/docs/build_word.py`, including the publish document ADV-MDMS-PUB-001 | Check the layout in Microsoft Word |
+| 31 | Configuration Reference | MET | [configuration-reference.md](../technical/configuration-reference.md) | — |
+| 32 | Technology & libraries | MET | Inventory refreshed 2026-12-21 with transitive dependencies | — |
+| 19 | Advansys Light theme + Manrope | MET | Playwright screenshot `evidence/screenshots/overview-dashboard-en.png` shows "Advansys MDMS" in the Advansys Light theme; contrast tests PASS | Cosmetic: dashboard chart legend overlaps the axis title |
+
+**Score 2026-12-21** (whole decisions; a decision is MET only when every part is MET; parts without a row above keep their 2026-12-16 verdict):
+
+| Verdict | Decisions |
+|---|---|
+| MET | 2, 5, 8, 9, 10, 11, 14, 15, 19, 20, 24, 25, 31, 32 — **14** |
+| PARTIAL | 1, 3, 4, 6, 7, 12, 13, 16, 17, 18, 21, 22, 23, 26, 27, 28, 29, 30 — **18** |
+| NOT MET | — **0** |
+
+---
+
 Date: 2026-12-16 (Phase A baseline, updated after Phase B — see [evidence/phase-b-2026-12-16.md](evidence/phase-b-2026-12-16.md), cited as **PB**). Revision `0b55cf6` plus uncommitted Phase A/B changes.
 Supersedes the scoring in `audit-2026-12-13.md` and in §5 of the publish pack.
 

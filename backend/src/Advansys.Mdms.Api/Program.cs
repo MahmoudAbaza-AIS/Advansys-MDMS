@@ -10,6 +10,9 @@ using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+// Runs under the Windows Service Control Manager when started as a service (content root = application directory);
+// console, container and IIS hosting are unchanged.
+builder.Host.UseWindowsService(o => o.ServiceName = "Advansys MDMS API");
 if (args.Length > 0 && args[0] == "create-admin")
 {
     return await AdminBootstrap.RunAsync(args, builder.Configuration).ConfigureAwait(false);

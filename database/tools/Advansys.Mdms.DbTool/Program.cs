@@ -9,6 +9,8 @@ using Advansys.Mdms.DbTool;
 //   init     --connection <cs> [--provider postgresql|sqlserver] [--scripts <dir>] [--from yyyy-MM-dd] [--to yyyy-MM-dd]
 //            passwords from env MDMS_APP_DB_PASSWORD, MDMS_HES_DB_PASSWORD, MDMS_REPORT_DB_PASSWORD
 //   verify   --connection <cs> [--provider postgresql|sqlserver]   exit 1 if any check fails
+//   compose-init [--root <repo>] [--connection <cs>]  idempotent PostgreSQL initialization for Docker Compose
+//            (connection from PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD; check, install if empty, align logins, verify)
 // --provider defaults to postgresql. SQL Server: the target database must exist and be empty. Oracle: not supported here.
 var options = ParseOptions(args.Skip(1));
 string command = args.FirstOrDefault() ?? "help";
@@ -60,6 +62,78 @@ try
                 : await new PostgreSqlInstaller(cs).InstallAsync(scripts, passwords, from, to).ConfigureAwait(false);
             Console.WriteLine($"Installed model {scripts.ModelVersion} (scripts {scripts.Hash[..12]}), {created} {(provider == "sqlserver" ? "partition boundaries" : "partitions")} for {from:yyyy-MM-dd}..{to:yyyy-MM-dd}.");
             Console.WriteLine($"Logins created: {string.Join(", ", PostgreSqlInstaller.Logins.Where((_, i) => !string.IsNullOrEmpty(new[] { passwords.AppPassword, passwords.HesPassword, passwords.ReportPassword }[i])).Select(l => l.Login))}");
+            return 0;
+        }
+
+        case "compose-init":
+        {
+            // Idempotent initialization for the Compose service db-init (PostgreSQL only).
+            if (provider != "postgresql")
+            {
+                Console.Error.WriteLine("ERROR: compose-init supports PostgreSQL only.");
+                return 2;
+            }
+
+            var composeCs = options.GetValueOrDefault("connection") ?? PostgreSqlComposeInit.ConnectionStringFromEnvironment();
+            var composePasswords = new LoginPasswords(
+                Environment.GetEnvironmentVariable("MDMS_APP_DB_PASSWORD"),
+                Environment.GetEnvironmentVariable("MDMS_HES_DB_PASSWORD"),
+                Environment.GetEnvironmentVariable("MDMS_REPORT_DB_PASSWORD"));
+            if (new[] { composePasswords.AppPassword, composePasswords.HesPassword, composePasswords.ReportPassword }.Any(string.IsNullOrEmpty))
+            {
+                Console.Error.WriteLine("ERROR: MDMS_APP_DB_PASSWORD, MDMS_HES_DB_PASSWORD and MDMS_REPORT_DB_PASSWORD must be set. Runtime logins need passwords from deploy/.env.");
+                return 1;
+            }
+
+            Console.WriteLine("== dbtool check");
+            var composeDiffs = GenerationRunner.Diff(root, GenerationRunner.BuildAll(MdmsModel.Build()));
+            foreach (var d in composeDiffs)
+            {
+                Console.WriteLine(d);
+            }
+
+            if (composeDiffs.Count > 0)
+            {
+                Console.WriteLine($"FAIL: {composeDiffs.Count} generated file(s) differ.");
+                return 1;
+            }
+
+            Console.WriteLine("OK: generated files match the model.");
+            var compose = new PostgreSqlComposeInit(composeCs);
+            if (await compose.IsInstalledAsync().ConfigureAwait(false))
+            {
+                Console.WriteLine("== existing MDMS installation found; installation skipped");
+            }
+            else
+            {
+                Console.WriteLine("== dbtool init (empty database)");
+                var composeScripts = ScriptSet.Load(Path.Combine(root, "database", "generated", "postgresql"));
+                var composeToday = DateOnly.FromDateTime(DateTime.UtcNow);
+                int composeCreated = await new PostgreSqlInstaller(composeCs)
+                    .InstallAsync(composeScripts, composePasswords, composeToday.AddDays(-40), composeToday.AddDays(14))
+                    .ConfigureAwait(false);
+                Console.WriteLine($"Installed model {composeScripts.ModelVersion} (scripts {composeScripts.Hash[..12]}), {composeCreated} partitions.");
+            }
+
+            Console.WriteLine("== runtime logins");
+            await compose.AlignLoginsAsync(composePasswords).ConfigureAwait(false);
+
+            Console.WriteLine("== dbtool verify");
+            var composeResults = await new PostgreSqlVerifier(composeCs).VerifyAsync(MdmsModel.Build()).ConfigureAwait(false);
+            foreach (var r in composeResults)
+            {
+                Console.WriteLine($"{(r.Passed ? "PASS" : "FAIL")}  {r.Name}  ({r.Detail})");
+            }
+
+            int composeFailed = composeResults.Count(r => !r.Passed);
+            if (composeFailed > 0)
+            {
+                Console.WriteLine($"FAIL: {composeFailed} of {composeResults.Count} checks failed");
+                return 1;
+            }
+
+            Console.WriteLine($"PASS: {composeResults.Count} checks");
+            Console.WriteLine("Database initialization completed.");
             return 0;
         }
 

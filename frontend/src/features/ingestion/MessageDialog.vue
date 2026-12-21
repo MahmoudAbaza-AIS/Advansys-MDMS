@@ -8,6 +8,7 @@ import type { ManualMessage } from '@/shared/api/types';
 import AsyncState from '@/shared/components/AsyncState.vue';
 import { useAsync } from '@/shared/composables/useAsync';
 import { useDialogs } from '@/shared/dialogs/dialogs';
+import { can } from '@/shared/auth/capabilities';
 import { formatDate, formatInstant } from '@/shared/formatting/format';
 import { statusTone } from '@/shared/quality';
 import { setComposeDraft } from './composeDraft';
@@ -22,7 +23,11 @@ const api = getApi();
 
 const res = useAsync(async (signal) => {
   const msgs = await api.listInterfaceMessages({ q: props.entryKey, size: 5 }, signal);
-  const msg = msgs.items.find((m) => m.messageRef === props.entryKey) ?? msgs.items[0] ?? null;
+  let msg = msgs.items.find((m) => m.messageRef === props.entryKey) ?? null;
+  if (!msg) {
+    const byCorr = await api.listInterfaceMessages({ corrId: props.entryKey, size: 5 }, signal);
+    msg = byCorr.items.find((m) => m.corrId === props.entryKey) ?? msgs.items[0] ?? byCorr.items[0] ?? null;
+  }
   const imd = msg?.corrId ? await api.listImd({ corrId: msg.corrId, size: 20 }, signal) : null;
   return { msg, imd: imd?.items ?? [] };
 });
@@ -70,5 +75,9 @@ async function correctAndResend(): Promise<void> {
       </tbody>
     </table>
     <div v-if="d.imd.length" class="row"><button type="button" class="btn" data-testid="correct-resend" @click="correctAndResend">{{ t('ing.msgDialog.correct') }}</button></div>
+    <p v-if="d.msg.interfaceCode === 'IF-04' && d.msg.entityRef && can(session.permissions, 'usage.view')">
+      {{ t('usage.columns.txn') }}
+      <button type="button" class="linkbtn" @click="dialogs.open('usage', d.msg.entityRef, d.msg.entityRef)">{{ d.msg.entityRef }}</button>
+    </p>
   </div>
 </template>

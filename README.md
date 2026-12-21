@@ -3,24 +3,27 @@
 Meter Data Management System for electricity and water, with a local HES simulator and a mock billing
 service for testing.
 
-**Status (2026-12-16):** the code for all five hosts exists, builds, and passes its automated tests.
-The five hosts are the MDMS API (92 `/api/v1` endpoints), the worker (ingestion + VEE, HES events and
-commands, usage, billing delivery, housekeeping), the HES simulator with its Vue control page, mock billing,
-and the database layer (55 tables in schemas `hes` + `mdm`). The **Vue frontend is still a mock**: its screens
-read static fixtures and are not yet wired to the API. Compose currently starts only PostgreSQL. CI, the
-release ZIP and the Word document set are not done yet.
-See [docs/project/status.md](docs/project/status.md), [gap matrix](docs/project/gap-matrix.md) and
-[UI parity matrix](docs/frontend/ui-parity-matrix.md).
+**Status (2026-12-21):** the code for all five hosts exists, builds, and passes its automated tests.
+The five hosts are the MDMS API, the worker (ingestion + VEE, HES events and commands, usage, billing delivery,
+housekeeping, archive), the HES simulator with its Vue control page, mock billing, and the database layer
+(55 tables in schemas `hes` + `mdm`). The Vue frontend module screens call the real API. Docker Compose starts
+the database, API, worker and frontend, with the HES simulator and mock billing in the `demo` profile and Keycloak
+in the `oidc` profile. GitHub Actions workflows, the release packaging scripts and Word documents on the Advansys template are in the
+repository.
+See [docs/project/status.md](docs/project/status.md), [gap matrix](docs/project/gap-matrix.md),
+[UI parity matrix](docs/frontend/ui-parity-matrix.md) and [deployment guides](docs/deployment/README.md).
+Startup with the full stack: [docs/deployment/startup-guide.md](docs/deployment/startup-guide.md).
 
 ## Repository layout
 | Folder | Responsibility |
 |---|---|
 | `backend/` | Domain, Application (CQRS, in-house mediator), Infrastructure, Api, Worker, MockBilling + tests |
-| `frontend/` | Vue 3 + TypeScript + Vite + Pinia + PrimeVue web app (mock-mode increment) |
+| `frontend/` | Vue 3 + TypeScript + Vite + Pinia + PrimeVue web app, with mock mode for development and tests |
 | `hes-simulator/` | .NET HES simulator service (writes schema `hes`) + Vue `control-ui` |
 | `database/` | Logical model `database/model/MdmsModel.cs`, generators, `dbtool`, generated SQL (never hand-edit) |
 | `shared/` | `Advansys.Data` plain ADO.NET dialect layer + PostgreSQL / SQL Server / Oracle / ODBC modules |
-| `deploy/` | Docker Compose (database today), local env generator, demo seed script |
+| `deploy/` | Docker Compose stack, Dockerfiles, local env generator, demo seed, Windows deployment scripts, release packaging |
+| `.github/` | GitHub Actions workflows for CI and the release package |
 | `docs/` | Project control, ADRs, architecture, database docs, frontend docs, publish pack |
 
 ## Prerequisites
@@ -39,14 +42,14 @@ The init script checks that generated SQL matches the model, installs it into th
 transaction, creates the three runtime logins from `deploy/.env`, creates partitions for the last 40 and next
 14 days, and runs the `dbtool verify` checks (schemas, tables, seed data, role privileges, partitions).
 
-## Frontend (M4a — mock UI)
+## Frontend
 ```bash
 cd frontend
 npm install
 npm run dev          # mock API; http://localhost:5173 — demo users ops/dqa/bil/int/aud/adm, password Password1!
+npm run dev:api      # real API mode; proxies to the .NET host on http://localhost:5237
 ```
-See [frontend/README.md](frontend/README.md) and [docs/frontend/implementation-status.md](docs/frontend/implementation-status.md).
-Real API mode (`npm run dev:api`) proxies to the .NET host. The API endpoints exist, but the screens do not call them yet (only sign-in does).
+See [frontend/README.md](frontend/README.md). The Compose frontend serves the real API build at http://localhost:8088.
 
 ## API documentation
 Run the API in Development (`dotnet run --project backend/src/Advansys.Mdms.Api`) and open <http://localhost:5237/docs>

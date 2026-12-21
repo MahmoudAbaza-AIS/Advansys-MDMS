@@ -243,8 +243,41 @@ public sealed class UsageProcessor(LocalCalendar calendar)
             }
         }
 
-        var dets = await s.QueryAsync<DetFull>("SELECT determinant_code, uom_code, quantity, tou_period_code FROM mdm.usage_determinant WHERE usage_txn_id = @id ORDER BY sort_no", new { id = txnId }, ct).ConfigureAwait(false);
-        var payload = Sql.Json(new
+        var payload = Sql.Json(await BuildPayloadAsync(s, t, ct).ConfigureAwait(false));
+        await s.ExecuteAsync(
+            "INSERT INTO mdm.billing_outbox (usage_txn_id, idempotency_key, payload, status, attempt_count, next_attempt_utc, corr_id, created_at_utc) VALUES (@t, @k, @p, 'PENDING', 0, @now, @corr, @now)",
+            new { t = txnId, k = t.IdempotencyKey, p = payload, now, corr = t.CorrId }, ct).ConfigureAwait(false);
+        await s.ExecuteAsync("UPDATE mdm.usage_txn SET status = 'QUEUED' WHERE id = @id", new { id = txnId }, ct).ConfigureAwait(false);
+        return null;
+    }
+
+    /// <summary>
+    /// Returns the billing payload of a usage transaction: the payload stored in the outbox when the transaction was
+    /// queued, otherwise the payload built exactly as the worker builds it when queueing. Contract PROPOSED (Q-06).
+    /// Returns (json, stored).
+    /// </summary>
+    public static async Task<(string Json, bool Stored)> PayloadAsync(DbSession s, long txnId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        var t = await s.QuerySingleOrDefaultAsync<PayloadHead>(
+            "SELECT u.id, u.txn_no, u.idempotency_key, u.version_no, u.service_type, u.period_start, u.period_end, u.status, u.corr_id, sp.sp_no, sp.tariff_code, a.account_no " +
+            "FROM mdm.usage_txn u JOIN mdm.service_point sp ON sp.id = u.service_point_id LEFT JOIN mdm.account a ON a.id = u.account_id WHERE u.id = @id",
+            new { id = txnId }, ct).ConfigureAwait(false) ?? throw AppException.NotFound("Usage transaction");
+        var stored = await s.QueryAsync<string>(
+            s.Dialect.Page("SELECT payload FROM mdm.billing_outbox WHERE usage_txn_id = @id ORDER BY id DESC", "o", "n"),
+            new { id = txnId, o = 0, n = 1 }, ct).ConfigureAwait(false);
+        if (stored.Count > 0)
+        {
+            return (stored[0], true);
+        }
+
+        return (Sql.Json(await BuildPayloadAsync(s, t, ct).ConfigureAwait(false)).Json, false);
+    }
+
+    private static async Task<object> BuildPayloadAsync(DbSession s, PayloadHead t, CancellationToken ct)
+    {
+        var dets = await s.QueryAsync<DetFull>("SELECT determinant_code, uom_code, quantity, tou_period_code FROM mdm.usage_determinant WHERE usage_txn_id = @id ORDER BY sort_no", new { id = t.Id }, ct).ConfigureAwait(false);
+        return new
         {
             contract = "advansys-mdms-determinants/0.1 (PROPOSED, Q-06)",
             t.IdempotencyKey,
@@ -257,12 +290,7 @@ public sealed class UsageProcessor(LocalCalendar calendar)
             periodStart = t.PeriodStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             periodEnd = t.PeriodEnd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             determinants = dets.Select(d => new { code = d.DeterminantCode, uom = d.UomCode, quantity = d.Quantity, touPeriod = d.TouPeriodCode }),
-        });
-        await s.ExecuteAsync(
-            "INSERT INTO mdm.billing_outbox (usage_txn_id, idempotency_key, payload, status, attempt_count, next_attempt_utc, corr_id, created_at_utc) VALUES (@t, @k, @p, 'PENDING', 0, @now, @corr, @now)",
-            new { t = txnId, k = t.IdempotencyKey, p = payload, now, corr = t.CorrId }, ct).ConfigureAwait(false);
-        await s.ExecuteAsync("UPDATE mdm.usage_txn SET status = 'QUEUED' WHERE id = @id", new { id = txnId }, ct).ConfigureAwait(false);
-        return null;
+        };
     }
 
     private static string? Norm(decimal? q) => q?.ToString("0.######", CultureInfo.InvariantCulture);

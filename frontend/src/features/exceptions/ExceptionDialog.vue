@@ -131,7 +131,7 @@ function openImd(): void {
     <p v-if="e.ruleDescription" class="note">{{ e.ruleDescription }}</p>
     <p v-if="e.resolutionCode" class="sm">{{ t('excDlg.resolution') }}: {{ t(`excDlg.resolutions.${e.resolutionCode}`, e.resolutionCode) }} — {{ e.resolutionNote }}</p>
 
-    <EChart v-if="res.data.value?.day" :option="chart" :label="t('measDlg.chart')" height="160px" />
+    <EChart v-if="res.data.value?.day" :option="chart" :label="t('measDlg.chart')" :unit="res.data.value.day.day.uomCode" height="160px" />
 
     <section v-if="canWork || can(session.permissions, 'exc.assign')" class="card" data-testid="exc-actions">
       <div v-if="isOpen && can(session.permissions, 'exc.assign') && res.data.value?.assignees.length" class="row wrap" style="gap: 8px; margin-bottom: 10px">

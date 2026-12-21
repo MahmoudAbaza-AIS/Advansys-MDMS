@@ -1,0 +1,10 @@
+# Optional override for running the stack beside the existing local database container "mdms-db"
+# without attaching to it or to its volume.
+#
+#   docker compose -p advansys-mdms-stack -f deploy/docker-compose.yml -f deploy/docker-compose.isolated.yml --env-file <env-file> up -d --build
+#
+# The project name "advansys-mdms-stack" gives this copy its own volume (advansys-mdms-stack_mdms-db-data).
+# Choose host ports that are free, for example MDMS_DB_PORT=55433.
+services:
+  db:
+    container_name: mdms-stack-db

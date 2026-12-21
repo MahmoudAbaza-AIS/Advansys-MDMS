@@ -7,6 +7,8 @@ using Advansys.Mdms.Infrastructure;
 using Advansys.Mdms.Worker;
 
 var builder = WebApplication.CreateBuilder(args);
+// Runs under the Windows Service Control Manager when started as a service; console and container hosting are unchanged.
+builder.Host.UseWindowsService(o => o.ServiceName = "Advansys MDMS Worker");
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(o =>
 {
@@ -48,6 +50,7 @@ AddLoop<HesLoop>("events");
 AddLoop<UsageLoop>("usage");
 AddLoop<BillingLoop>("billing");
 AddLoop<HousekeepingLoop>("housekeeping");
+AddLoop<ArchiveLoop>("archive");
 builder.Services.AddSingleton<IEnumerable<LoopBase>>(sp => sp.GetServices<IngestionLoop>().Cast<LoopBase>().Concat(loops.Select(t => (LoopBase)sp.GetRequiredService(t))).ToList());
 builder.Services.AddHostedService(sp => new LoopHost(sp.GetRequiredService<IEnumerable<LoopBase>>()));
 

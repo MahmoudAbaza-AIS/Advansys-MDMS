@@ -22,8 +22,23 @@ export function dayQuality(d: DailyValue | undefined): QualityFlag {
   return 'V';
 }
 
+/**
+ * Resolved colour of a CSS token, for canvas drawing such as ECharts.
+ * Tokens are declared with light-dark(), and a custom property keeps that function unresolved.
+ * Canvas ignores "light-dark(...)" and falls back to black, so the value is resolved through the
+ * computed colour of a temporary element, which follows the active light or dark scheme.
+ */
 export function cssVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888';
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if (!value) return '#888';
+  if (!value.includes('light-dark(') && !value.startsWith('var(')) return value;
+  const probe = document.createElement('span');
+  probe.style.color = value;
+  probe.style.display = 'none';
+  document.documentElement.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved || value;
 }
 
 /** Chip tone for common statuses (semantic colours from tokens.css). */

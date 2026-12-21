@@ -119,7 +119,7 @@ watch(
             <tr v-for="h in result[g]" :key="h.kind + h.id" class="click" tabindex="0" @click="openHit(h)" @keydown.enter="openHit(h)">
               <td><bdi class="mono">{{ h.title }}</bdi></td>
               <td>{{ h.detail ?? t('common.none') }}</td>
-              <td><span v-if="h.status" class="chip">{{ h.status }}</span></td>
+              <td><span v-if="h.status" class="chip">{{ t(`statusLabel.${h.status}`, h.status) }}</span></td>
               <td>{{ h.date ? formatDate(h.date, locale) : '' }}</td>
             </tr>
           </tbody>

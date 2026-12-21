@@ -10,6 +10,45 @@ Source abbreviations: **Brief** = engagement brief supplied by the user on 2026-
 **TP** = ADV-MDMS-Test-Plan-and-Report.docx; **SIM** = ADV-MDMS-HES-Simulator-Guide.docx; **UG** = ADV-MDMS-User-Guide.docx;
 **ADR-014** = prior-build `docs/adr/ADR-014-plain-ado-net-with-a-shared-dialect-layer.md`.
 
+## 0. Verdicts on 2026-12-21
+
+Evidence: [evidence/release-2026-12-21.md](evidence/release-2026-12-21.md) and [gap-matrix.md](gap-matrix.md).
+Section 1 keeps the verdicts recorded on 2026-12-13.
+
+| ID | Verdict 2026-12-21 | Note |
+|---|---|---|
+| MDMS-01 | PARTIAL | Versioned ZIP with manifest and checksums passes clean-extract verification; the working tree is uncommitted |
+| MDMS-02 | MET | Repository layout and README |
+| MDMS-04 | PARTIAL | Banned libraries absent; licence check and SBOM pass; SqlClient SNI licence flag open |
+| MDMS-05 | MET | .NET 10; framework-dependent publish mode recorded |
+| MDMS-06 | MET | Clean Architecture and in-house mediator with unit tests |
+| MDMS-07 | PARTIAL | PostgreSQL, SQL Server and ODBC runtime evidence; Oracle runtime blocked (Q-09) |
+| MDMS-08 | MET | Separate worker with ingestion/VEE, events, usage, billing, housekeeping and archive loops |
+| MDMS-09 | MET | One database, `hes` and `mdm`, least-privilege identities |
+| MDMS-10 | MET | Status-column polling on PostgreSQL and SQL Server |
+| MDMS-11 | MET | One row per interval; DST tests |
+| MDMS-12 | PARTIAL | Sizing model and 2,000-meter benchmark; 1,000,000-meter load test not run |
+| MDMS-13 | PARTIAL | Partitioning, daily totals, bulk loading and archive job; Oracle runtime blocked |
+| MDMS-14 | MET | Default fleet of 2,000 meters, configurable; demo seed refused in Production |
+| MDMS-15 | MET | UTC storage and Africa/Cairo default |
+| MDMS-16 | PARTIAL | PostgreSQL and SQL Server suites pass; Oracle blocked |
+| MDMS-17 | MET | Simulator service and Vue control page |
+| MDMS-18 | MET | Ten defect types, backfill, events, commissioning and commands |
+| MDMS-19 | MET | Vue stack, Advansys theme and Manrope |
+| MDMS-20 | MET | ECharts across dashboard, dialogs and reports |
+| MDMS-21 | PARTIAL | Six locales and RTL verified in the browser; native review pending |
+| MDMS-22 | PARTIAL | JWT and Keycloak OIDC verified; Entra ID and AD FS not run |
+| MDMS-23 | PARTIAL | Six roles and editable roles in API and UI; matrix approval Q-04 |
+| MDMS-24 | MET | Core features in backend and UI |
+| MDMS-25 | MET | Billing outbox and mock billing; contract Q-06 |
+| MDMS-26 | MET | Manual UI, CSV, XLSX, REST sync and HES commissioning; path count Q-15 |
+| MDMS-27 | PARTIAL | Full Compose stack passed; IIS guide written; IIS runtime not run |
+| MDMS-28 | PARTIAL | Workflows written and steps passed locally; run on GitHub not run |
+| MDMS-29 | MET | xUnit, Vitest and Playwright passed; structured logs and health checks |
+| MDMS-30 | PARTIAL | Markdown, C4 levels 1–4 and sequences; seven Word documents on the Advansys template (Q-02 resolved); Word layout check open |
+| MDMS-31 | MET | Configuration reference |
+| MDMS-32 | MET | Technology inventory refreshed |
+
 ## 1. Manager decisions (32)
 
 Source: **MDC §1** = `reference/manager-decisions-checklist.md` §1 (supplied by the owner 2026-12-13; IDs
@@ -83,7 +122,7 @@ Arch §2.1 rows are listed as secondary corroboration where they exist.
 | AR-23 | Mock billing, retries, receiver idempotency; no exactly-once claim | Brief §3 M3 | M3 | `Advansys.Mdms.MockBilling` | billing retry tests | SCAFFOLD | NOT RUN |
 | AR-24 | Docker Compose (PostgreSQL), demo profile; IIS + Windows service publish; scripts | Brief §3 M5 | M1 (db), M5 | `deploy/docker-compose.yml` | Compose deployment test | PARTIAL (db service) | db service PASS (dev) |
 | AR-25 | GitHub Actions: builds, PostgreSQL tests, frontend, browser, dependency/licence checks, SBOM; no push without approval | Brief §3 M5 | M5 | `.github/workflows/` | — | NOT STARTED | NOT RUN |
-| AR-26 | Markdown/diagram sources; Word deliverables from the Advansys template | Brief §3 M5 | M5 | `docs/` | — | NOT STARTED (template missing, Q-02) | NOT RUN |
+| AR-26 | Markdown/diagram sources; Word deliverables from the Advansys template | Brief §3 M5 | M5 | `docs/` | — | DONE (template supplied 2026-12-21; `tools/docs/build_word.py`) | PARTIAL (generated; Word layout NOT RUN) |
 | AR-27 | Traceability, open decisions, status and CLAUDE.md maintained | Brief §4 | all | `docs/project/*`, `CLAUDE.md` | review | DONE (session 1) | — |
 | AR-28 | No production services, real data or live device commands | Brief §4 | all | policy | review | Complied | — |
 

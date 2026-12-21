@@ -6,6 +6,7 @@ import { useSessionStore } from './features/auth/stores/session';
 import { applyDocumentLocale } from './shared/i18n';
 import { registerMasterDataDialogs } from './features/master-data/register';
 import { registerMeasurementDialogs } from './features/measurements/register';
+import { registerDownstreamDialogs } from './features/usage/register';
 import '@fontsource/manrope/400.css';
 import '@fontsource/manrope/500.css';
 import '@fontsource/manrope/600.css';
@@ -16,6 +17,7 @@ import './shared/theme/app.css';
 async function bootstrap(): Promise<void> {
   registerMasterDataDialogs();
   registerMeasurementDialogs();
+  registerDownstreamDialogs();
   const app = createApp(App);
   const { router } = installPlugins(app);
 

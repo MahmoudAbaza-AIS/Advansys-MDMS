@@ -88,10 +88,12 @@
     "yes": "Sí",
     "no": "No",
     "optional": "opcional",
-    "required": "Obligatorio."
+    "required": "Obligatorio.",
+    "id": "ID"
   },
   "_meta": {
-    "review": "needs native review"
+    "review": "needs native review",
+    "translation": "machine-assisted"
   },
   "nav": {
     "overview": "Resumen",
@@ -290,7 +292,18 @@
     "CANCELLED": "Cancelado",
     "EXPIRED": "Vencido",
     "ACKNOWLEDGED": "Reconocido",
-    "DRAFT": "Borrador"
+    "DRAFT": "Borrador",
+    "CALCULATED": "Calculado",
+    "QUEUED": "En cola",
+    "BLOCKED": "Bloqueado",
+    "SUPERSEDED": "Reemplazado",
+    "ACKED": "Confirmado",
+    "SENDING": "Enviando",
+    "CREATED": "Creado",
+    "UPDATED": "Actualizado",
+    "UNCHANGED": "Sin cambios",
+    "OK": "Correcto",
+    "EXECUTED": "Ejecutado"
   },
   "premise": {
     "R": "Residencial",
@@ -777,5 +790,470 @@
     "cancel": "Cancelar",
     "rejectReason": "Motivo del rechazo",
     "fourEyes": "Una segunda persona debe aprobar; no puede aprobar su propia solicitud."
+  },
+  "changeType": {
+    "ESTIMATE": "Estimación",
+    "EDIT": "Edición",
+    "CORRECTION": "Corrección",
+    "KEPT_EDIT": "Edición conservada",
+    "ACCEPT": "Aceptado",
+    "REJECT": "Rechazado"
+  },
+  "chart": {
+    "tableAlternative": "Mostrar los datos del gráfico como tabla",
+    "category": "Categoría"
+  },
+  "usage": {
+    "title": "Consumo y facturación",
+    "subtitle": "Calcular los determinantes de facturación por punto de servicio y periodo, comprobar la elegibilidad y enviar las transacciones elegibles a facturación.",
+    "searchPlaceholder": "Transacción, punto de servicio o cuenta",
+    "sendAll": "Enviar todos los calculados",
+    "retryAll": "Reintentar todos los fallidos",
+    "issues": "{n} problema(s)",
+    "calc": {
+      "title": "Calcular consumo",
+      "scope": "Alcance",
+      "scopeOne": "Un punto de servicio",
+      "scopeE": "Todos los puntos de servicio de electricidad",
+      "scopeW": "Todos los puntos de servicio de agua",
+      "scopeAll": "Todos los puntos de servicio",
+      "spPlaceholder": "p. ej. SP-E-000001",
+      "from": "Desde",
+      "to": "Hasta",
+      "autoQueue": "Poner automáticamente en cola de entrega las transacciones elegibles",
+      "submit": "Calcular",
+      "hint": "El cálculo se ejecuta en segundo plano. El periodo puede abarcar como máximo 62 días y debe terminar antes de la fecha de negocio.",
+      "spRequired": "Introduzca un punto de servicio para un cálculo de un solo punto de servicio.",
+      "periodRequired": "Introduzca el inicio y el fin del periodo.",
+      "endBeforeStart": "La fecha de fin es anterior a la fecha de inicio.",
+      "tooLong": "El periodo abarca {n} días; se permiten como máximo 62 días.",
+      "beforeBusinessDate": "El periodo debe terminar antes de la fecha de negocio ({date}).",
+      "requested": "Solicitud de cálculo {no} enviada",
+      "noPermission": "Su rol no puede iniciar cálculos de consumo."
+    },
+    "settings": {
+      "title": "Configuración del cálculo",
+      "peak": "Franja punta",
+      "peakValue": "17:00–22:00 (PROPUESTO)",
+      "peakNote": "La franja punta procede del horario de discriminación horaria inicial y es una propuesta. Todavía no hay un servicio para cambiarla.",
+      "allowEstimated": "Permitir valores estimados para facturación",
+      "allowEstimatedHidden": "Visible para los usuarios que pueden ver la configuración de la aplicación.",
+      "failureNote": "La simulación de fallos de entrega no está disponible: la conexión de facturación no tiene un interruptor de fallo.",
+      "determinants": "Determinantes de electricidad: kWh total, punta y valle, demanda máxima de 15 minutos (kW), energía reactiva kVArh y factor de potencia medio. Agua: m³ total. El contrato de facturación es PROPUESTO (Q-06).",
+      "openSettings": "Abrir la configuración de la aplicación"
+    },
+    "requests": {
+      "title": "Solicitudes de cálculo",
+      "no": "Solicitud",
+      "scope": "Alcance",
+      "txns": "Transacciones",
+      "held": "Retenidas",
+      "by": "Solicitado por",
+      "at": "Solicitado",
+      "empty": "Todavía no hay solicitudes de cálculo."
+    },
+    "columns": {
+      "txn": "Transacción",
+      "period": "Periodo",
+      "version": "Versión",
+      "quality": "Calidad (E/D/P)",
+      "calculated": "Calculado"
+    },
+    "bulk": {
+      "sendConfirm": "¿Poner en cola de entrega a facturación todas las transacciones calculadas? El bloqueo de duplicados sigue aplicándose.",
+      "retryConfirm": "¿Reintentar todas las entregas fallidas? Cada entrega conserva su clave de idempotencia original.",
+      "queued": "{n} transacción(es) en cola de entrega",
+      "retried": "{n} entrega(s) en cola para reintento",
+      "nothing": "No hay nada que procesar.",
+      "failed": "{n} elemento(s) con error: {detail}"
+    }
+  },
+  "usageDlg": {
+    "unit": "Unidad",
+    "meters": "Medidores",
+    "idempotency": "Clave de idempotencia",
+    "ack": "Confirmación de facturación",
+    "exchangeNote": "Durante este periodo se instaló más de un medidor (cambio de medidor); los determinantes combinan todos.",
+    "send": "Enviar a facturación",
+    "retry": "Reintentar entrega",
+    "recalculate": "Recalcular",
+    "recalcRequested": "Solicitud de recálculo {no} enviada",
+    "queued": "Transacción en cola de entrega",
+    "retryQueued": "{n} entrega(s) en cola para reintento",
+    "determinants": "Determinantes de facturación",
+    "determinant": "Determinante",
+    "quantity": "Cantidad",
+    "tou": "Franja horaria",
+    "qualityNote": "Intervalos estimados: {e} · Intervalos editados: {d} · Intervalos faltantes: {m}",
+    "daily": "Consumo diario",
+    "dailyUnavailable": "El consumo diario no está disponible para su rol.",
+    "issues": "Problemas de elegibilidad ({n})",
+    "payload": "Carga útil de facturación",
+    "proposed": "PROPUESTO",
+    "payloadDerived": "El servicio de la carga útil no está disponible; esta es una representación propuesta construida a partir de la transacción almacenada (Q-06).",
+    "copyPayload": "Copiar carga útil",
+    "copyFailed": "No se pudo copiar la carga útil al portapapeles.",
+    "deliveryLog": "Registro de entregas",
+    "notSent": "Todavía no se ha enviado a facturación.",
+    "notFound": "No se encontró la transacción de consumo {no}."
+  },
+  "billing": {
+    "title": "Entrega a facturación",
+    "subtitle": "Entrega de transacciones de consumo a facturación mediante la bandeja de salida, con estado, intentos y reintento seguro.",
+    "searchPlaceholder": "Clave de idempotencia o punto de servicio",
+    "retrySelected": "Reintentar seleccionados ({n})",
+    "retryOne": "Reintentar entrega {id}",
+    "outbox": "Bandeja de salida",
+    "key": "Clave de idempotencia",
+    "transaction": "Transacción",
+    "attempts": "Intentos",
+    "lastError": "Último error",
+    "ack": "Confirmación",
+    "nextRetry": "Próximo intento"
+  },
+  "ops": {
+    "title": "Interfaces",
+    "subtitle": "Interfaces con los sistemas de cabecera, los datos maestros, la facturación y el proveedor de identidad, y el registro de mensajes de interfaz.",
+    "direction": "Dirección",
+    "directionCol": "Dirección",
+    "directions": {
+      "INBOUND": "Entrante",
+      "OUTBOUND": "Saliente",
+      "TWO_WAY": "Bidireccional",
+      "IN": "Entrante",
+      "I": "Entrante",
+      "OUT": "Saliente",
+      "O": "Saliente"
+    },
+    "protocol": "Protocolo / formato",
+    "last24h": "Últimas 24 horas",
+    "messages": "{n} mensajes",
+    "failed": "{n} fallidos",
+    "inactive": "Inactivo",
+    "tbdTitle": "Los detalles de la interfaz están pendientes de confirmación (TBD).",
+    "openIngestion": "Abrir ingesta",
+    "retryFailed": "Reintentar entregas fallidas",
+    "signInNote": "Inicio de sesión mediante el proveedor de identidad; consulte Usuarios para las cuentas.",
+    "filterBy": "Mostrar mensajes de {code}",
+    "searchPlaceholder": "Mensaje, registro o detalle",
+    "allInterfaces": "Todas las interfaces",
+    "allOutcomes": "Todos los resultados",
+    "sync": {
+      "title": "Sincronización de datos maestros IF-03",
+      "run": "Ejecutar sincronización",
+      "demo": "DEMO",
+      "demoNote": "Carga útil de ejemplo de demostración para IF-03. Contiene registros ficticios, incluido un punto de servicio incompleto que se rechaza a propósito. Modifíquela antes de enviarla si es necesario.",
+      "payload": "Mensaje de sincronización (JSON editable)",
+      "reset": "Restablecer ejemplo",
+      "invalidJson": "El mensaje no es un JSON válido.",
+      "result": "Resultado",
+      "summary": "Creados {created} · Actualizados {updated} · Sin cambios {unchanged} · Rechazados {rejected}",
+      "done": "Sincronización finalizada: {created} creados, {updated} actualizados, {rejected} rechazados",
+      "entity": "Tipo de registro",
+      "key": "Clave",
+      "noPermission": "Su rol no puede ejecutar la sincronización de datos maestros."
+    }
+  },
+  "reports": {
+    "title": "Informes",
+    "subtitle": "Informes operativos con gráficos y exportación CSV. Las definiciones de los informes están pendientes de confirmación (TBD en el SRS).",
+    "select": "Informe",
+    "period": "Periodo",
+    "lastDays": "Últimos {n} días",
+    "export": "Exportar CSV",
+    "exportAging": "Exportar antigüedad de excepciones en CSV",
+    "exported": "Exportación CSV descargada",
+    "derived": "Derivado",
+    "unavailable": "{report} no está disponible: falta el servicio del informe y su rol no puede leer los datos de origen.",
+    "truncated": "Solo se pudo leer una parte de los datos de origen.",
+    "showing": "Se muestran las primeras 200 de {n} filas. La exportación CSV contiene todas las filas.",
+    "names": {
+      "complete": "Completitud de datos",
+      "excsum": "Resumen y antigüedad de excepciones",
+      "ested": "Datos estimados y editados",
+      "inventory": "Inventario de medidores",
+      "consumption": "Consumo por distrito",
+      "ifact": "Actividad de interfaces"
+    },
+    "sub": {
+      "complete": "Días-canal esperados, recibidos y definitivos el {date}.",
+      "excsum": "Resultados de validación del {from} al {to}; el gráfico muestra las excepciones abiertas por antigüedad.",
+      "ested": "Días-canal con intervalos estimados o editados del {from} al {to}.",
+      "inventory": "{n} medidores por tipo de servicio, configuración y modelo.",
+      "consumption": "Consumo por distrito del {from} al {to}.",
+      "ifact": "Mensajes de interfaz por interfaz y resultado del {from} al {to}."
+    },
+    "col": {
+      "date": "Fecha",
+      "expected": "Esperados",
+      "received": "Recibidos",
+      "final": "Definitivos",
+      "notFinal": "No definitivos",
+      "missing": "Faltantes",
+      "finalPct": "% definitivos",
+      "raised": "Generadas",
+      "open": "Abiertas",
+      "resolved": "Resueltas",
+      "waived": "Eximidas",
+      "estimated": "Estimados",
+      "edited": "Editados",
+      "method": "Método",
+      "model": "Fabricante y modelo",
+      "total": "Total",
+      "servicePoints": "Puntos de servicio",
+      "avgPerSpDay": "Promedio por punto de servicio y día",
+      "name": "Nombre",
+      "messages": "Mensajes"
+    },
+    "inv": {
+      "installed": "Instalados",
+      "inStock": "En almacén",
+      "removed": "Retirados",
+      "faulty": "Defectuosos",
+      "retired": "Dados de baja"
+    },
+    "unit": {
+      "channelDays": "días-canal",
+      "exceptions": "excepciones",
+      "intervals": "intervalos",
+      "meters": "medidores",
+      "messages": "mensajes"
+    },
+    "chart": {
+      "complete": "Completitud por tipo de servicio",
+      "aging": "Excepciones abiertas por antigüedad y gravedad",
+      "ested": "Intervalos estimados y editados por día",
+      "inventory": "Medidores por configuración y estado",
+      "consumption": "Consumo por distrito",
+      "ifact": "Mensajes por interfaz y resultado"
+    }
+  },
+  "users": {
+    "title": "Usuarios",
+    "subtitle": "Cuentas de usuario, roles, activación e inicios de sesión bloqueados.",
+    "add": "Añadir usuario",
+    "edit": "Editar {name}",
+    "searchPlaceholder": "Nombre de usuario o nombre visible",
+    "user": "Usuario",
+    "username": "Nombre de usuario",
+    "displayName": "Nombre visible",
+    "email": "Correo electrónico",
+    "emailInvalid": "Introduzca una dirección de correo electrónico válida.",
+    "roles": "Roles",
+    "rolesFor": "Roles de {name}",
+    "rolesChanged": "Roles de {name} actualizados",
+    "rolesUnavailable": "La lista de roles no está disponible para su rol.",
+    "active": "Activo",
+    "activeFor": "Activo: {name}",
+    "activate": "Activar usuario",
+    "deactivate": "Desactivar usuario",
+    "activateConfirm": "¿Activar a {name}? El usuario podrá volver a iniciar sesión.",
+    "deactivateConfirm": "¿Desactivar a {name}? El usuario ya no podrá iniciar sesión.",
+    "activated": "{name} activado",
+    "deactivated": "{name} desactivado",
+    "selfDeactivate": "No puede desactivar su propia cuenta.",
+    "authSource": "Origen de inicio de sesión",
+    "local": "Local",
+    "sso": "Inicio de sesión único",
+    "ssoPassword": "Los usuarios de inicio de sesión único acceden mediante el proveedor de identidad; no necesitan contraseña local.",
+    "password": "Contraseña",
+    "newPassword": "Nueva contraseña (déjela vacía para conservar la actual)",
+    "passwordPolicy": "Al menos 10 caracteres con una mayúscula, una minúscula y un dígito.",
+    "lastLogin": "Último inicio de sesión",
+    "lock": "Bloqueo",
+    "locked": "Bloqueado",
+    "failedLogins": "{n} inicio(s) de sesión fallido(s)",
+    "unlock": "Desbloquear",
+    "unlocked": "{name} desbloqueado",
+    "signedIn": "Usted",
+    "saved": "Usuario guardado",
+    "matrixHidden": "La matriz de permisos es visible para los usuarios que pueden ver los roles.",
+    "authNote": "Las cuentas locales usan una contraseña almacenada por MDMS. Las cuentas de inicio de sesión único se autentican mediante el proveedor de identidad (NFR-SEC-001)."
+  },
+  "roles": {
+    "title": "Roles",
+    "subtitle": "Roles y los permisos que tienen concedidos.",
+    "new": "Nuevo rol",
+    "edit": "Editar rol {code}",
+    "code": "Código",
+    "codeLength": "El código puede tener como máximo 20 caracteres.",
+    "name": "Nombre",
+    "description": "Descripción",
+    "type": "Tipo",
+    "system": "Sistema",
+    "custom": "Personalizado",
+    "users": "Usuarios",
+    "grants": "Permisos",
+    "delete": "Eliminar",
+    "deleteConfirm": "¿Eliminar el rol personalizado {code}? Esta acción no se puede deshacer.",
+    "deleted": "Rol {code} eliminado",
+    "systemNoDelete": "Los roles de sistema no se pueden eliminar.",
+    "inUse": "El rol está asignado a usuarios y no se puede eliminar.",
+    "matrix": "Matriz de permisos",
+    "manage": "Gestionar roles",
+    "permission": "Permiso",
+    "granted": "Concedido",
+    "notGranted": "No concedido",
+    "proposedBadge": "PROPUESTO",
+    "proposedNote": "La matriz de roles y permisos aún no está aprobada (Q-04). Las concesiones marcadas como PROPUESTO son propuestas derivadas de las descripciones de los roles; las marcadas como ADMIN las estableció un administrador.",
+    "originLegend": "Origen de la concesión: PROPUESTO = propuesta pendiente de aprobación, CONFIRMADO = aprobado, ADMIN = establecido por un administrador.",
+    "origin": {
+      "PROPOSED": "PROPUESTO",
+      "CONFIRMED": "CONFIRMADO",
+      "ADMIN": "ADMIN"
+    },
+    "editNote": "Los cambios en las concesiones se registran con origen ADMIN. La matriz sigue sin aprobar (Q-04).",
+    "saved": "Rol guardado"
+  },
+  "settings": {
+    "title": "Configuración",
+    "subtitle": "Fecha de negocio, preferencias de visualización, configuración de la aplicación, políticas de retención y tareas en segundo plano.",
+    "saved": "Configuración {key} guardada",
+    "pageSizeSaved": "Las listas ahora muestran {n} filas por página en este navegador.",
+    "businessDate": {
+      "title": "Fecha de negocio",
+      "current": "Fecha de negocio actual:",
+      "override": "Sustitución (solo demostración)",
+      "unavailable": "La fecha de negocio es hoy en la zona horaria de visualización. No se admite cambiarla: solo se propone una sustitución para el modo de demostración fuera de producción (Q-16, abierta)."
+    },
+    "display": {
+      "title": "Visualización",
+      "timeZone": "Zona horaria de visualización",
+      "pageSize": "Filas por página",
+      "pageSizeNote": "Se guarda en este navegador y se aplica a todas las listas."
+    },
+    "demo": {
+      "title": "Datos de demostración",
+      "unavailable": "Cargar o restablecer datos de demostración no está disponible: no hay un servicio de carga de datos de demostración."
+    },
+    "decisions": {
+      "title": "Decisiones aún abiertas",
+      "Q-04": {
+        "topic": "Matriz de roles y permisos",
+        "handling": "Las concesiones iniciales están marcadas como PROPUESTO y un administrador puede editarlas."
+      },
+      "Q-05": {
+        "topic": "Retención y purga",
+        "handling": "No se supone ningún periodo; la retención permanece desactivada hasta que se defina un periodo."
+      },
+      "Q-06": {
+        "topic": "Contrato de facturación",
+        "handling": "La facturación simulada usa un contrato de prueba propuesto (advansys-mdms-determinants/0.1)."
+      },
+      "Q-07": {
+        "topic": "Precedencia y parámetros de las reglas VEE",
+        "handling": "El orden de las reglas y los umbrales se inicializan como PROPUESTO y se pueden configurar por versión del conjunto de reglas."
+      },
+      "Q-10": {
+        "topic": "Zona horaria y horario de verano",
+        "handling": "Africa/Cairo es la zona horaria de visualización; los datos de zona horaria deben verificarse en cada servidor de destino."
+      },
+      "Q-16": {
+        "topic": "Fecha de negocio",
+        "handling": "Hoy en la zona horaria de visualización; solo se propone una sustitución para el modo de demostración."
+      },
+      "Q-17": {
+        "topic": "Carga manual de lecturas de medidores",
+        "handling": "Los mensajes cargados pasan por el simulador HES solo en entornos de demostración y prueba."
+      },
+      "OD-02": {
+        "topic": "Producto MDMS seleccionado",
+        "handling": "No se supone (la referencia de Oracle es solo funcional)."
+      },
+      "OD-03": {
+        "topic": "Protocolo de origen",
+        "handling": "Mensajes JSON simulados."
+      },
+      "OD-08": {
+        "topic": "Volúmenes y dimensionamiento",
+        "handling": "Simulador: 350 medidores."
+      },
+      "NFR-AV-001": {
+        "topic": "Disponibilidad, RPO, RTO",
+        "handling": "Pendiente (TBD)."
+      }
+    },
+    "app": {
+      "title": "Configuración de la aplicación",
+      "key": "Clave",
+      "value": "Valor",
+      "type": "Tipo",
+      "description": "Descripción",
+      "updated": "Actualizado"
+    },
+    "retention": {
+      "title": "Políticas de retención",
+      "note": "Los periodos de retención no están decididos. Una política permanece desactivada si no se define un periodo, y los datos se archivan antes de eliminarse.",
+      "table": "Tabla",
+      "keepDays": "Conservar (días)",
+      "grain": "Granularidad de partición",
+      "archive": "Archivar antes de eliminar",
+      "enabledCol": "Activada",
+      "enabled": "Activada",
+      "disabled": "Desactivada",
+      "noPeriod": "Sin periodo",
+      "invalid": "El periodo debe ser un número entero de días mayor que cero.",
+      "periodRequired": "Defina un periodo antes de activar la retención.",
+      "confirmTitle": "Cambiar política de retención",
+      "confirm": "¿Cambiar la política de retención de {table} a {days} día(s), {state}? La retención puede hacer que se eliminen datos después de archivarlos.",
+      "saved": "Política de retención de {table} guardada"
+    },
+    "jobs": {
+      "title": "Tareas en segundo plano",
+      "name": "Tarea",
+      "started": "Inicio",
+      "finished": "Fin",
+      "items": "Elementos"
+    }
+  },
+  "audit": {
+    "title": "Registro de auditoría",
+    "subtitle": "Eventos de seguridad y de cambios con valores anteriores y posteriores, protegidos por una cadena de hash.",
+    "col": {
+      "time": "Hora",
+      "user": "Usuario",
+      "role": "Rol",
+      "action": "Acción",
+      "record": "Registro",
+      "note": "Nota",
+      "change": "Antes → después"
+    },
+    "filters": {
+      "user": "Nombre de usuario (exacto)",
+      "action": "Acción (exacta)",
+      "entityType": "Tipo de registro (exacto)",
+      "entityId": "ID de registro (exacto)",
+      "hint": "Los filtros coinciden exactamente con el nombre de usuario, la acción, el tipo y el ID de registro."
+    },
+    "verify": {
+      "button": "Verificar cadena",
+      "ok": "Cadena de hash intacta: {n} entradas comprobadas",
+      "failed": "La verificación de la cadena de hash encontró {n} problema(s)",
+      "chains": "{n} cadena(s)"
+    },
+    "exported": "Registro de auditoría exportado",
+    "exportPartial": "La exportación contiene {n} de {total} entradas.",
+    "entry": {
+      "before": "Antes",
+      "after": "Después",
+      "ip": "IP del cliente",
+      "chain": "Cadena",
+      "prevHash": "Hash anterior",
+      "hash": "Hash de la fila",
+      "notFound": "No se encontró la entrada de auditoría entre las entradas más recientes."
+    }
+  },
+  "trace": {
+    "title": "Trazabilidad de requisitos",
+    "subtitle": "Requisitos del SRS tal como constan en el documento de trazabilidad de requisitos del {date}. Los estados reflejan esa instantánea.",
+    "col": {
+      "id": "ID",
+      "title": "Requisito",
+      "source": "Fuente",
+      "path": "Implementación",
+      "status": "Estado de implementación",
+      "verification": "Verificación"
+    },
+    "note": "Los títulos y estados de los requisitos se muestran tal como constan en el documento de trazabilidad del proyecto. Abra la pantalla relacionada para ver el comportamiento actual."
   }
 }

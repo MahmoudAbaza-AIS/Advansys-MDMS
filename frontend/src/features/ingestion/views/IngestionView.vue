@@ -216,7 +216,7 @@ async function reprocessAll(): Promise<void> {
     <div v-else class="card scroll">
       <table data-testid="imd-table">
         <thead>
-          <tr><th>ID</th><th>{{ t('ing.imd.columns.received') }}</th><th>{{ t('ing.imd.columns.meter') }}</th><th>{{ t('ing.imd.columns.channel') }}</th><th>{{ t('ing.imd.columns.date') }}</th><th>{{ t('ing.imd.columns.status') }}</th><th>{{ t('ing.imd.columns.version') }}</th><th>{{ t('ing.imd.columns.error') }}</th></tr>
+          <tr><th>{{ t('common.id') }}</th><th>{{ t('ing.imd.columns.received') }}</th><th>{{ t('ing.imd.columns.meter') }}</th><th>{{ t('ing.imd.columns.channel') }}</th><th>{{ t('ing.imd.columns.date') }}</th><th>{{ t('ing.imd.columns.status') }}</th><th>{{ t('ing.imd.columns.version') }}</th><th>{{ t('ing.imd.columns.error') }}</th></tr>
         </thead>
         <tbody>
           <tr v-for="r in imd.rows.value" :key="r.id" class="click" tabindex="0" @click="dialogs.open('imd', `${r.id}|${r.readDate}`, `IMD ${r.id}`)">

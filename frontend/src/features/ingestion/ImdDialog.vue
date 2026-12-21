@@ -75,7 +75,7 @@ async function reprocess(): Promise<void> {
 
     <section v-if="d.raw.length">
       <h3>{{ t('ing.imdDialog.raw') }}</h3>
-      <EChart :option="chart" :label="t('ing.imdDialog.raw')" height="160px" />
+      <EChart :option="chart" :label="t('ing.imdDialog.raw')" :unit="d.imd.uomCode" height="160px" />
     </section>
     <p v-else-if="d.rawRegister !== null">{{ t('ing.imdDialog.register') }}: <b>{{ formatNumber(d.rawRegister, locale, 3) }}</b> {{ d.imd.uomCode }}</p>
 

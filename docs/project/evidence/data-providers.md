@@ -11,7 +11,7 @@ test containers only; the engine is proprietary. No Oracle driver, Oracle packag
 |---|---|---|---|
 | PostgreSQL native | PostgreSQL 16 (`postgres:16-alpine`, Testcontainers) | Npgsql 10.0.4 (PostgreSQL licence) | **PASS** — unchanged; 14 PostgreSQL integration tests pass |
 | SQL Server native | SQL Server 2022 RTM-CU25 16.0.4255.1 Developer (`mcr.microsoft.com/mssql/server:2022-latest`, digest `sha256:e07b9699a2b7…`) | Microsoft.Data.SqlClient 7.1.2 (MIT; see SNI note) | **PASS** — 13 integration tests; dbtool init + verify (42/42) |
-| ODBC → PostgreSQL | PostgreSQL 16 (`postgres:16-alpine`) | System.Data.Odbc 10.0.15 (MIT) + psqlODBC (LGPL) on unixODBC (LGPL), inside Docker | see section 3 |
+| ODBC → PostgreSQL | PostgreSQL 16.16 (`postgres:16-alpine`) | System.Data.Odbc 10.0.15 (MIT) + psqlODBC (LGPL) on unixODBC (LGPL), inside Docker | **PASS** on 2026-12-20: 6/6 (section 3) |
 | Oracle | — | none (site-registered `Oracle.ManagedDataAccess.Client` factory) | SQL text **PASS** (unit); runtime **BLOCKED** (open-source-only policy) |
 
 ## 1. PostgreSQL native (Advansys.Data.PostgreSql) — unchanged
@@ -81,7 +81,33 @@ exists (another MDMS database on the same server) its password is changed.
 
 ## 3. ODBC → psqlODBC → PostgreSQL 16 (Advansys.Data.Odbc)
 
-ODBC_RESULTS_PLACEHOLDER
+Run on 2026-12-20 in the existing local image `mdms-odbc-tests:local`, against a disposable PostgreSQL container
+`mdms-odbc-pg` on a dedicated Docker network. The container script is `shared/tests/odbc/in-container.sh`.
+The run used `NuGetAudit=false` because the earlier attempt failed during restore with NU1900: the container could not
+reach `https://api.nuget.org/v3/index.json` through the local proxy, and warnings are treated as errors.
+The disposable database container and its network were removed by the test command after the run.
+
+| Item | Observed |
+|---|---|
+| Server | PostgreSQL 16.16 on x86_64-pc-linux-musl (`postgres:16-alpine`) |
+| ODBC driver | `psqlodbcw.so` (PostgreSQL Unicode), package `odbc-postgresql 1:16.00.0000-1` |
+| Driver manager | unixODBC, `libodbc2 2.3.12-1ubuntu0.24.04.1` |
+| Database installation | `dbtool init`: model `0.2.0-m1b`, scripts `4276edfc7027`, 58 partitions for 2026-11-25..2026-12-15; logins `mdms_app`, `mdms_hes`, `mdms_report` |
+| Test command | `dotnet test --project shared/tests/Advansys.Data.Odbc.Tests` with `MDMS_ODBC_APP_CONNECTION` and `MDMS_ODBC_HES_CONNECTION` |
+| Result | **PASS**: 6 passed, 0 failed, 0 skipped; exit code 0 |
+
+Tests that passed:
+
+| Test | What it covers |
+|---|---|
+| `Reports_driver_and_server` | Driver and server identification through `SQLGetInfo` |
+| `Insert_returning_id_and_typed_parameters_round_trip` | Insert with returned identity and typed parameter binding |
+| `Paging_with_positional_parameters_returns_the_requested_window` | Positional ODBC parameters and paging |
+| `Bulk_fallback_lands_rows_in_the_right_partition_across_several_statements` | Bulk fallback into the correct partition |
+| `Concurrent_workers_claim_disjoint_batches_with_skip_locked` | Concurrent status-column claims |
+| `Json_parameter_lands_in_a_jsonb_column` | JSON parameter binding |
+
+ODBC against SQL Server was **NOT RUN**.
 
 ## 4. Oracle (Advansys.Data.Oracle)
 

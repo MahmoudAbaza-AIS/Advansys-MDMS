@@ -60,6 +60,8 @@ public static class SimHost
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
     {
         var builder = WebApplication.CreateBuilder(args);
+        // Runs under the Windows Service Control Manager when started as a service; console and container hosting are unchanged.
+        builder.Host.UseWindowsService(o => o.ServiceName = "Advansys HES Simulator");
         configure?.Invoke(builder);
         if (string.IsNullOrEmpty(builder.Configuration["urls"]))
         {

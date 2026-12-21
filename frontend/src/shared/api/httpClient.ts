@@ -42,6 +42,24 @@ import type {
   SimSettings,
   SimStatus,
   TokenResponse,
+  UsageRequestDto,
+  UsageDetail,
+  OutboxDto,
+  CompletenessRow,
+  ConsumptionRow,
+  AgingRow,
+  ValidationRow,
+  InventoryRow,
+  InterfaceActivityRow,
+  InterfaceDto,
+  SyncResult,
+  UserDto,
+  RoleDto,
+  PermissionDto,
+  SettingDto,
+  RetentionDto,
+  JobRunDto,
+  AuditVerification,
 } from './types';
 
 export interface HttpClientOptions {
@@ -265,7 +283,107 @@ export function createHttpMdmsApi(options: HttpClientOptions): MdmsApi {
     approveCommand: (id, rowVersion) => request<RemoteCommand>('POST', `/api/v1/commands/${id}/approve`, { body: { rowVersion } }),
     rejectCommand: (id, rowVersion, reason) => request<RemoteCommand>('POST', `/api/v1/commands/${id}/reject`, { body: { rowVersion, reason } }),
     cancelCommand: (id, rowVersion) => request<RemoteCommand>('POST', `/api/v1/commands/${id}/cancel`, { body: { rowVersion } }),
+
+    requestUsage: (body) => request<UsageRequestDto>('POST', '/api/v1/usage/requests', { body }),
+    listUsageRequests: (q, signal) => request<Paged<UsageRequestDto>>('GET', '/api/v1/usage/requests', { query: pageParams(q), signal }),
+    getUsageRequest: (id, signal) => request<UsageRequestDto>('GET', `/api/v1/usage/requests/${id}`, { signal }),
+    getUsage: (id, signal) => request<UsageDetail>('GET', `/api/v1/usage/${id}`, { signal }),
+    queueUsage: (id) => request<boolean>('POST', `/api/v1/usage/${id}/queue`),
+    listOutbox: (q, signal) => request<Paged<OutboxDto>>('GET', '/api/v1/outbox', { query: { ...pageParams(q), status: q.status }, signal }),
+    retryOutbox: (id) => request<boolean>('POST', `/api/v1/outbox/${id}/retry`),
+    getUsagePayload: (id, signal) => optional(() => request<unknown>('GET', `/api/v1/usage/${id}/payload`, { signal })),
+
+    reportCompleteness: (from, to, signal) => request<CompletenessRow[]>('GET', '/api/v1/reports/completeness', { query: { from, to }, signal }),
+    reportConsumption: (from, to, signal) => request<ConsumptionRow[]>('GET', '/api/v1/reports/consumption', { query: { from, to }, signal }),
+    reportExceptionAging: (signal) => request<AgingRow[]>('GET', '/api/v1/reports/exception-aging', { signal }),
+    reportValidation: (from, to, signal) => request<ValidationRow[]>('GET', '/api/v1/reports/validation', { query: { from, to }, signal }),
+    reportCsv: (report, from, to) => request<Blob>('GET', `/api/v1/reports/${report}`, { query: { from, to, format: 'csv' }, blob: true }),
+    reportMeterInventory: async (signal) => {
+      const rows = await optional(() => request<Record<string, unknown>[]>('GET', '/api/v1/reports/meter-inventory', { signal }));
+      if (!Array.isArray(rows)) return null;
+      return rows.map((r) => ({
+        serviceType: String(r.serviceType ?? '') as InventoryRow['serviceType'],
+        configCode: String(r.configuration ?? r.configCode ?? ''),
+        manufacturer: String(r.manufacturer ?? ''),
+        model: String(r.model ?? ''),
+        installed: num(r.active ?? r.installed),
+        inStock: num(r.inStock),
+        removed: num(r.removed),
+        faulty: num(r.faulty),
+        retired: num(r.retired),
+        total: num(r.total),
+      }));
+    },
+    reportInterfaceActivity: async (from, to, signal) => {
+      const rows = await optional(() => request<InterfaceActivityRow[]>('GET', '/api/v1/reports/interface-activity', { query: { from, to }, signal }));
+      return Array.isArray(rows) ? rows : null;
+    },
+    reportEstimatedEdited: async (from, to, signal) => {
+      const rows = await optional(() => request<Record<string, unknown>[]>('GET', '/api/v1/reports/estimated-edited', { query: { from, to }, signal }));
+      if (!Array.isArray(rows)) return null;
+      return rows.map((r) => ({
+        meterNo: String(r.meterNo ?? ''),
+        channelCode: String(r.channel ?? r.channelCode ?? ''),
+        readDate: String(r.date ?? r.readDate ?? ''),
+        estimatedCount: num(r.estimated ?? r.estimatedCount),
+        editedCount: num(r.edited ?? r.editedCount),
+        estMethod: (r.method ?? r.estMethod ?? null) as string | null,
+        status: String(r.status ?? ''),
+        versionNo: num(r.version ?? r.versionNo),
+      }));
+    },
+    proposedReportCsv: (report, from, to) => optional(() => request<Blob>('GET', `/api/v1/reports/${report}`, { query: { from, to, format: 'csv' }, blob: true })),
+
+    listInterfaces: (signal) => request<InterfaceDto[]>('GET', '/api/v1/admin/interfaces', { signal }),
+    syncMasterData: (body) => request<SyncResult>('POST', '/api/v1/sync/master-data', { body }),
+
+    listUsers: (q, signal) => request<Paged<UserDto>>('GET', '/api/v1/admin/users', { query: pageParams(q), signal }),
+    saveUser: (id, user, rowVersion) =>
+      id === null
+        ? request<number>('POST', '/api/v1/admin/users', { body: { ...user, id: null, rowVersion: null } })
+        : request<number>('PUT', `/api/v1/admin/users/${id}`, { body: { ...user, id, rowVersion } }),
+    unlockUser: (id) => request<boolean>('POST', `/api/v1/admin/users/${id}/unlock`),
+    listRoles: (signal) => request<RoleDto[]>('GET', '/api/v1/admin/roles', { signal }),
+    saveRole: (id, role) =>
+      id === null
+        ? request<number>('POST', '/api/v1/admin/roles', { body: { ...role, id: null } })
+        : request<number>('PUT', `/api/v1/admin/roles/${id}`, { body: { ...role, id } }),
+    deleteRole: (id) => request<boolean>('DELETE', `/api/v1/admin/roles/${id}`),
+    listPermissions: (signal) => request<PermissionDto[]>('GET', '/api/v1/admin/permissions', { signal }),
+    listSettings: (signal) => request<SettingDto[]>('GET', '/api/v1/admin/settings', { signal }),
+    updateSetting: (key, value) => request<boolean>('PUT', `/api/v1/admin/settings/${encodeURIComponent(key)}`, { body: { value } }),
+    listRetention: (signal) => request<RetentionDto[]>('GET', '/api/v1/admin/retention', { signal }),
+    updateRetention: (table, keepDays, isEnabled) =>
+      request<boolean>('PUT', `/api/v1/admin/retention/${encodeURIComponent(table)}`, { body: { table, keepDays, isEnabled } }),
+    listJobs: (q, signal) => request<Paged<JobRunDto>>('GET', '/api/v1/admin/jobs', { query: { ...pageParams(q), jobName: q.jobName }, signal }),
+    verifyAudit: (signal) => request<AuditVerification>('GET', '/api/v1/admin/audit/verify', { signal }),
+    exportAudit: (query) =>
+      optional(() =>
+        request<Blob>('GET', '/api/v1/admin/audit/export', {
+          query: { q: query.q, username: query.username, action: query.action, entityType: query.entityType, entityId: query.entityId, fromUtc: query.fromUtc, toUtc: query.toUtc },
+          blob: true,
+        }),
+      ),
   };
+}
+
+/** Proposed endpoints that may not exist yet: 404/405 means "not available" and resolves to null. */
+function num(v: unknown): number {
+  const n = Number(v ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+async function optional<T>(call: () => Promise<T>): Promise<T | null> {
+  try {
+    const result = await call();
+    // A dev server or reverse proxy may answer unknown paths with the SPA's index.html.
+    if (typeof result === 'string' && result.trimStart().startsWith('<')) return null;
+    if (result instanceof Blob && result.type.includes('text/html')) return null;
+    return result;
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 405)) return null;
+    throw e;
+  }
 }
 
 export function createHttpSimApi(baseUrl: string | undefined): HesSimApi {

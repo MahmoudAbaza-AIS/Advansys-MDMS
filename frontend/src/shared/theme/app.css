@@ -250,7 +250,8 @@ main#main {
     transform: translateX(-102%);
     opacity: 1;
     pointer-events: auto;
-    border-right: 1px solid var(--line);
+    border-right: 0;
+    border-inline-end: 1px solid var(--line);
     box-shadow: 4px 0 20px #0003;
     transition: transform 0.22s ease;
   }
@@ -375,3 +376,29 @@ dl.facts { margin: 0 0 14px; }
 .fld small { font-size: 12px; }
 .mdms-dialog-title { font-size: 20px; margin: 0; }
 .pager button[disabled] { opacity: 0.5; }
+
+/* ---- RTL: logical properties for physical offsets from the prototype stylesheet ---- */
+.gsearch, .ph .acts, .card > h3 .sp { margin-left: 0; margin-inline-start: auto; }
+.tbd { margin-left: 0; margin-inline-start: 6px; }
+.svc::before { margin-right: 0; margin-inline-end: 5px; }
+.legend i { margin-right: 0; margin-inline-end: 6px; }
+nav { border-right: 0; border-inline-end: 1px solid var(--line); }
+.shell > nav { border-right: 0; border-inline-end: 1px solid var(--line); }
+.tl { border-left: 0; border-inline-start: 2px solid var(--line); margin-left: 0; margin-inline-start: 6px; padding-left: 0; padding-inline-start: 14px; }
+.tl div::before { left: auto; inset-inline-start: -20px; }
+.toasts { right: auto; inset-inline-end: 16px; }
+.toast { border-left: 0; border-inline-start: 4px solid var(--ok); }
+.toast.bad { border-inline-start-color: var(--red); }
+.mdms-dialog, .p-dialog { direction: inherit; }
+.p-dialog-header-actions { margin-inline-start: auto; }
+pre.payload { direction: ltr; text-align: start; unicode-bidi: isolate; max-height: 300px; overflow: auto; white-space: pre; }
+textarea.mono { direction: ltr; text-align: start; font-family: var(--mono, ui-monospace, monospace); }
+bdi.mono, .bidi-isolate { unicode-bidi: isolate; }
+
+/* ---- ECharts accessible table alternative ---- */
+.chart-table { margin-top: 4px; }
+.chart-table summary { cursor: pointer; color: var(--mut); }
+.chart-table .scroll { max-height: 240px; overflow: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.check-list { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.check-list label { display: inline-flex; align-items: center; gap: 4px; }

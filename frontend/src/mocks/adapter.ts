@@ -3,6 +3,7 @@ import type { HesSimApi, MdmsApi } from '@/shared/api/MdmsApi';
 import type { MeResponse, SimSettings, SimStatus, TokenResponse } from '@/shared/api/types';
 import { DEFECT_TYPES } from '@/shared/api/types';
 import { createDashboardFixture, createSearchFixture, DEMO_ACCOUNTS } from './data';
+import { downstreamAdminMock } from './downstreamAdmin';
 
 /**
  * Test double of the MDMS API (unit tests and the Playwright mock smoke only; never used by a build).
@@ -29,6 +30,7 @@ export function createMockMdmsApi(): MdmsApi {
   });
 
   const api: Partial<MdmsApi> = {
+    ...downstreamAdminMock(),
     getAuthConfig: async () => ({ mode: 'Jwt', demoMode: true }),
     login: async ({ username, password }) => {
       const a = DEMO_ACCOUNTS.find((x) => x.username === username && x.password === password);
@@ -60,10 +62,11 @@ export function createMockMdmsApi(): MdmsApi {
       requireUser();
       return createSearchFixture(q);
     },
-    listAudit: async (query) => {
-      require('audit.view');
-      return { items: [], total: 0, page: query.page ?? 1, size: query.size ?? 25 };
-    },
+  };
+  const auditList = api.listAudit!;
+  api.listAudit = async (query, signal) => {
+    require('audit.view');
+    return auditList(query, signal);
   };
 
   return new Proxy(api, {

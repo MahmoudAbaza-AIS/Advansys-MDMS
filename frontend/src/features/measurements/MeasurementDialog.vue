@@ -251,7 +251,7 @@ const advance = computed(() => {
           <table class="sm">
             <tbody>
               <tr v-for="(h, i) in d.history" :key="i">
-                <td>{{ formatInstant(h.changedAtUtc, locale, session.timeZone) }}</td><td>{{ h.changeType }}</td><td>v{{ h.versionNo }}</td>
+                <td>{{ formatInstant(h.changedAtUtc, locale, session.timeZone) }}</td><td>{{ t(`changeType.${h.changeType}`, h.changeType) }}</td><td>v{{ h.versionNo }}</td>
                 <td class="mono">{{ formatTime(h.intervalStartUtc, locale, session.timeZone).slice(0, 5) }}</td>
                 <td>{{ h.oldValue ?? '—' }} → {{ h.newValue ?? '—' }} ({{ h.oldQuality ?? '' }}→{{ h.newQuality ?? '' }})</td>
                 <td>{{ h.estMethod ?? '' }}</td><td>{{ h.reason ?? '' }}</td><td>{{ h.changedBy }}</td>

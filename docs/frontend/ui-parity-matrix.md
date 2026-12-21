@@ -1,5 +1,28 @@
 # UI parity matrix — `index.html` prototype vs Vue frontend
 
+## Update 2026-12-21
+
+The sections below record the state on 2026-12-16 and 2026-12-17. On 2026-12-21:
+
+- No file under `frontend/src` imports `shared/static/fixtures`.
+- The Downstream group (usage and billing, interfaces, reports, billing delivery) and the Administration group
+  (users, roles, settings, audit log) call the real API through `MdmsApi`.
+- The roles screen reads `GET /admin/roles` and `GET /admin/permissions`, and creates, edits and deletes roles.
+- The imports screen lists import jobs and uploads CSV and XLSX files.
+- ECharts is used on the dashboard and reports pages and in the meter, service point, measurement, IMD, exception
+  and usage dialogs.
+- Module screens use vue-i18n in the six bundled locales. Arabic, Urdu, French, Spanish and Simplified Chinese are
+  marked `needs native review`.
+- Playwright against the Compose stack passed 6/6: all 23 navigation routes loaded from the API without an error
+  state or failed request; the meter, measurement, exception and usage dialogs showed ECharts canvases; every route
+  was right-to-left with Arabic-script text in Arabic and Urdu.
+- OIDC sign-in against local Keycloak passed in the browser.
+- The traceability screen shows static requirement rows that follow `docs/project/requirements-traceability.md`.
+
+Evidence: [release-2026-12-21.md](../project/evidence/release-2026-12-21.md).
+
+---
+
 Date: 2026-12-16 (Phase A baseline, revision `0b55cf6`). Specification: `/index.html` ("Nour Utilities MDMS"
 prototype). It defines **behaviour and content only**; branding follows decision 19 (Advansys Light, Manrope).
 Method: the source of both apps was read; nothing was clicked through in a browser. Columns:

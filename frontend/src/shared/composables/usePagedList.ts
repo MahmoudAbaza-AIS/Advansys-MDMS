@@ -4,6 +4,18 @@ import { ApiError } from '@/shared/api/errors';
 import type { Paged } from '@/shared/api/types';
 
 export const DEFAULT_PAGE_SIZE = 25;
+export const PAGE_SIZE_KEY = 'mdms.pageSize';
+export const PAGE_SIZES = [10, 25, 50, 100] as const;
+
+/** Rows per page chosen in Settings (stored in this browser); falls back to 25. */
+export function preferredPageSize(): number {
+  try {
+    const n = Number(localStorage.getItem(PAGE_SIZE_KEY));
+    return (PAGE_SIZES as readonly number[]).includes(n) ? n : DEFAULT_PAGE_SIZE;
+  } catch {
+    return DEFAULT_PAGE_SIZE;
+  }
+}
 
 /**
  * Server-paged list with filters kept in the URL query (shareable, back-button friendly). Text filter `q` is debounced.
@@ -19,7 +31,8 @@ export function usePagedList<T, F extends Record<string, string>>(
   const filters = reactive({ ...defaults }) as F;
   for (const k of Object.keys(defaults)) (filters as Record<string, string>)[k] = read(k, defaults[k]!);
   const page = ref(Number(read('page', '1')) || 1);
-  const size = ref(Number(read('size', String(DEFAULT_PAGE_SIZE))) || DEFAULT_PAGE_SIZE);
+  const defaultSize = preferredPageSize();
+  const size = ref(Number(read('size', String(defaultSize))) || defaultSize);
   const data = shallowRef<Paged<T> | null>(null);
   const loading = ref(false);
   const error = ref<ApiError | null>(null) as Ref<ApiError | null>;
@@ -54,7 +67,7 @@ export function usePagedList<T, F extends Record<string, string>>(
     const q: Record<string, string> = {};
     for (const [k, v] of Object.entries(filters)) if (v && v !== defaults[k]) q[k] = v as string;
     if (page.value > 1) q.page = String(page.value);
-    if (size.value !== DEFAULT_PAGE_SIZE) q.size = String(size.value);
+    if (size.value !== defaultSize) q.size = String(size.value);
     void router.replace({ query: q });
   }
 

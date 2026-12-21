@@ -166,7 +166,7 @@ function installAction(mode: 'install' | 'remove' | 'exchange'): void {
       <p v-if="!d.exceptions.items.length" class="sm mut">{{ t('states.empty') }}</p>
       <div v-else class="scroll">
         <table>
-          <thead><tr><th>ID</th><th>{{ t('meter360.columns.rule') }}</th><th>{{ t('field.status') }}</th><th>{{ t('meter360.columns.date') }}</th><th>{{ t('meter360.columns.message') }}</th></tr></thead>
+          <thead><tr><th>{{ t('common.id') }}</th><th>{{ t('meter360.columns.rule') }}</th><th>{{ t('field.status') }}</th><th>{{ t('meter360.columns.date') }}</th><th>{{ t('meter360.columns.message') }}</th></tr></thead>
           <tbody>
             <tr v-for="e in d.exceptions.items" :key="e.id" class="click" tabindex="0" @click="openException(router, e.exceptionNo)">
               <td class="mono"><bdi>{{ e.exceptionNo }}</bdi></td>

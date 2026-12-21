@@ -797,6 +797,275 @@ export interface DeviceEvent {
   corrId: string | null;
 }
 
+// ---------- usage and billing (Features/Usage/UsageApi.cs) ----------
+
+export interface UsageRequestInput {
+  spNo: string | null;
+  serviceType: ServiceType | null;
+  periodStart: IsoDate;
+  periodEnd: IsoDate;
+  autoQueue: boolean;
+}
+
+export interface UsageRequestDto {
+  id: Id;
+  requestNo: string;
+  spNo: string | null;
+  serviceType: ServiceType | null;
+  periodStart: IsoDate;
+  periodEnd: IsoDate;
+  autoQueue: boolean;
+  status: string;
+  requestedBy: string;
+  requestedAtUtc: IsoUtc;
+  finishedAtUtc: IsoUtc | null;
+  txnCount: number;
+  heldCount: number;
+  errorText: string | null;
+}
+
+export interface DeterminantDto {
+  determinantCode: string;
+  uomCode: string | null;
+  quantity: number | null;
+  touPeriodCode: string | null;
+}
+
+export interface UsageIssueDto {
+  issueDate: IsoDate | null;
+  issueCode: string;
+  message: string;
+}
+
+export interface UsageDeviceDto {
+  meterNo: string;
+  fromDate: IsoDate;
+  toDate: IsoDate;
+}
+
+export interface OutboxDto {
+  id: Id;
+  usageTxnId: Id;
+  idempotencyKey: string;
+  status: string;
+  attemptCount: number;
+  nextAttemptUtc: IsoUtc | null;
+  lastError: string | null;
+  ackRef: string | null;
+  createdAtUtc: IsoUtc;
+  sentAtUtc: IsoUtc | null;
+  ackedAtUtc: IsoUtc | null;
+  corrId: string | null;
+}
+
+export interface UsageDetail {
+  txn: UsageTxn;
+  determinants: DeterminantDto[];
+  issues: UsageIssueDto[];
+  devices: UsageDeviceDto[];
+  deliveries: OutboxDto[];
+}
+
+// ---------- reports (Features/Reports/Reports.cs) ----------
+
+export interface CompletenessRow {
+  date: IsoDate;
+  serviceType: ServiceType;
+  expectedChannelDays: number;
+  receivedChannelDays: number;
+  finalChannelDays: number;
+  completenessPct: number;
+}
+
+export interface ConsumptionRow {
+  districtCode: string;
+  districtName: string;
+  serviceType: ServiceType;
+  uomCode: string;
+  servicePoints: number;
+  total: number | null;
+}
+
+export interface AgingRow {
+  bucket: string;
+  severity: string;
+  count: number;
+}
+
+export interface ValidationRow {
+  ruleCode: string;
+  severity: string;
+  raised: number;
+  openCount: number;
+  resolved: number;
+  waived: number;
+}
+
+export type ExistingReport = 'completeness' | 'consumption' | 'exception-aging' | 'validation';
+
+/** PROPOSED contract: GET /api/v1/reports/meter-inventory?format=csv */
+export interface InventoryRow {
+  serviceType: ServiceType;
+  configCode: string;
+  manufacturer: string;
+  model: string;
+  installed: number;
+  inStock: number;
+  removed: number;
+  faulty: number;
+  retired: number;
+  total: number;
+}
+
+/** PROPOSED contract: GET /api/v1/reports/interface-activity?from=&to=&format=csv */
+export interface InterfaceActivityRow {
+  interfaceCode: string;
+  name: string;
+  messages: number;
+  accepted: number;
+  rejected: number;
+  duplicate: number;
+  delivered: number;
+  failed: number;
+}
+
+/** PROPOSED contract: GET /api/v1/reports/estimated-edited?from=&to=&format=csv */
+export interface EstimatedEditedRow {
+  meterNo: string;
+  channelCode: string;
+  readDate: IsoDate;
+  estimatedCount: number;
+  editedCount: number;
+  estMethod: string | null;
+  status: string;
+  versionNo: number;
+}
+
+// ---------- administration (Features/Admin/Admin.cs) ----------
+
+export interface UserDto {
+  id: Id;
+  username: string;
+  displayName: string;
+  email: string | null;
+  authSource: string;
+  isActive: boolean;
+  locale: string;
+  failedLoginCount: number;
+  lockedUntilUtc: IsoUtc | null;
+  lastLoginUtc: IsoUtc | null;
+  roles: string[];
+  rowVersion: number;
+}
+
+export interface UserInput {
+  username: string;
+  displayName: string;
+  email: string | null;
+  authSource: 'LOCAL' | 'SSO';
+  isActive: boolean;
+  roles: string[];
+  password: string | null;
+}
+
+export interface RoleGrant {
+  code: string;
+  origin: string;
+}
+
+export interface RoleDto {
+  id: Id;
+  code: string;
+  name: string;
+  description: string | null;
+  isSystem: boolean;
+  permissions: RoleGrant[];
+  users: number;
+}
+
+export interface RoleInput {
+  code: string;
+  name: string;
+  description: string | null;
+  permissions: string[];
+}
+
+export interface PermissionDto {
+  code: string;
+  description: string;
+  category: string;
+}
+
+export interface SettingDto {
+  settingKey: string;
+  settingValue: string;
+  valueType: string;
+  description: string | null;
+  updatedBy: string | null;
+  updatedAtUtc: IsoUtc | null;
+}
+
+export interface RetentionDto {
+  tableName: string;
+  keepDays: number | null;
+  partitionGrain: string;
+  archiveBeforeDrop: boolean;
+  isEnabled: boolean;
+  updatedBy: string | null;
+  updatedAtUtc: IsoUtc | null;
+}
+
+export interface JobRunDto {
+  id: Id;
+  jobName: string;
+  workerId: string | null;
+  startedAtUtc: IsoUtc;
+  finishedAtUtc: IsoUtc | null;
+  status: string;
+  itemsProcessed: number;
+  errorText: string | null;
+}
+
+export interface InterfaceDto {
+  code: string;
+  name: string;
+  direction: string;
+  sourceName: string;
+  targetName: string;
+  protocol: string;
+  isActive: boolean;
+  last24h: number;
+  failed24h: number;
+}
+
+export interface AuditVerification {
+  valid: boolean;
+  rowsChecked: number;
+  chains: number;
+  problems: string[];
+  checkedAtUtc: IsoUtc;
+}
+
+// ---------- master data synchronisation (IF-03, Features/MasterData/Intake.cs) ----------
+
+export interface SyncInput {
+  messageRef: string | null;
+  accounts?: AccountInput[] | null;
+  servicePoints?: ServicePointInput[] | null;
+  devices?: DeviceInput[] | null;
+  installations?: InstallInput[] | null;
+}
+
+export interface SyncResult {
+  messageRef: string | null;
+  corrId: string;
+  created: number;
+  updated: number;
+  unchanged: number;
+  rejected: number;
+  items: { entity: string; key: string; outcome: string; errors: { field: string; code: string; message: string }[] }[];
+}
+
 export interface RemoteCommand {
   id: Id;
   commandNo: string;

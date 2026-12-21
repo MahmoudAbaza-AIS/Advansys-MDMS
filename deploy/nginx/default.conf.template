@@ -1,0 +1,92 @@
+# nginx configuration for the Advansys MDMS web application.
+# The official nginx image substitutes ${MDMS_API_UPSTREAM} and ${MDMS_SIM_UPSTREAM} at container start.
+
+server {
+    listen 8080;
+    # Also listen on the published web port. The OIDC issuer URL contains that port, and inside Compose the API
+    # reaches this proxy through the issuer host name, so the port must be open inside the container as well.
+    listen ${MDMS_WEB_PORT};
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Docker's embedded DNS. Upstreams are resolved per request so nginx starts even when the
+    # optional simulator (profile demo) is not running.
+    resolver 127.0.0.11 valid=30s ipv6=off;
+    resolver_timeout 5s;
+
+    server_tokens off;
+    client_max_body_size 50m;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy same-origin always;
+
+    gzip on;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+    gzip_min_length 1024;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "Healthy\n";
+    }
+
+    location ~ ^/(api|health|openapi|docs)(/|$) {
+        set $api_upstream ${MDMS_API_UPSTREAM};
+        proxy_pass http://$api_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+
+    # HES simulator control API (demo/test). The /sim prefix is removed before forwarding,
+    # matching the Vite development proxy.
+    location /sim/ {
+        set $sim_upstream ${MDMS_SIM_UPSTREAM};
+        rewrite ^/sim/(.*)$ /$1 break;
+        proxy_pass http://$sim_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+
+    # Local Keycloak (profile oidc), served on the same origin as the web application so that the browser
+    # and the API use the same issuer URL. Returns 502 when the oidc profile is not running.
+    location ~ ^/(realms|resources|js)/ {
+        set $keycloak_upstream ${MDMS_KEYCLOAK_UPSTREAM};
+        proxy_pass http://$keycloak_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_buffer_size 32k;
+        proxy_buffers 8 32k;
+    }
+
+    location /assets/ {
+        expires 7d;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options nosniff always;
+        try_files $uri =404;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+    }
+
+    # Single-page application fallback for client-side routes.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

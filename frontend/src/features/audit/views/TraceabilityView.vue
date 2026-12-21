@@ -1,70 +1,55 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import PageHeader from '@/shared/components/PageHeader.vue';
-import StatusChip from '@/shared/components/StatusChip.vue';
-import { REQS } from '@/shared/static/fixtures';
+import { TRACE_ROWS, TRACE_SOURCE_DATE } from '../traceability';
 
+/** Requirements traceability: static content matching docs/project/requirements-traceability.md (SRS requirements). */
+const { t } = useI18n();
 const router = useRouter();
 
-function coverage(r: (typeof REQS)[number]): { text: string; tone: string } {
-  if (!r[3]) return { text: 'Not simulatable in a browser – design / test evidence', tone: 'mut' };
-  if (r[2] === 'TBD') return { text: 'Simulated as proposal', tone: 'warn' };
-  return { text: 'Simulated', tone: 'ok' };
+function openRoute(name: string): void {
+  if (name && router.hasRoute(name)) void router.push({ name });
 }
 
-function openRoute(name: string): void {
-  if (!name) return;
-  void router.push({ name });
+function tone(status: string): string {
+  if (status.startsWith('DONE')) return 'ok';
+  if (status.startsWith('NOT STARTED')) return 'mut';
+  return 'warn';
 }
 </script>
 
 <template>
-  <PageHeader
-    title="Requirements traceability"
-    context="Each SRS v0.3 requirement mapped to where this simulator shows it. Infrastructure requirements (encryption, availability, performance) need architecture and test evidence instead."
-  />
+  <PageHeader :title="t('trace.title')" :context="t('trace.subtitle', { date: TRACE_SOURCE_DATE })" />
 
   <div class="scroll">
-    <table>
+    <table data-testid="trace-table">
       <thead>
         <tr>
-          <th>Requirement</th>
-          <th>Statement</th>
-          <th>Priority</th>
-          <th>Coverage</th>
+          <th>{{ t('trace.col.id') }}</th>
+          <th>{{ t('trace.col.title') }}</th>
+          <th>{{ t('trace.col.source') }}</th>
+          <th>{{ t('trace.col.path') }}</th>
+          <th>{{ t('trace.col.status') }}</th>
+          <th>{{ t('trace.col.verification') }}</th>
           <th />
         </tr>
       </thead>
       <tbody>
-        <tr v-for="r in REQS" :key="r[0]">
-          <td class="mono nw"><b>{{ r[0] }}</b></td>
-          <td>{{ r[1] }}</td>
+        <tr v-for="r in TRACE_ROWS" :key="r.id">
+          <td class="mono nw"><b>{{ r.id }}</b></td>
+          <td>{{ r.title }}</td>
+          <td class="sm">{{ r.source }}</td>
+          <td class="sm">{{ r.path }}</td>
+          <td><span class="chip" :class="tone(r.status)">{{ r.status }}</span></td>
+          <td class="sm">{{ r.verification }}</td>
           <td>
-            <StatusChip v-if="r[2] === 'TBD'" status="TBD" />
-            <template v-else>{{ r[2] }}</template>
-          </td>
-          <td>
-            <span class="chip" :class="coverage(r).tone">{{ coverage(r).text }}</span>
-          </td>
-          <td>
-            <button
-              v-if="r[3]"
-              type="button"
-              class="btn sm"
-              @click="openRoute(r[3])"
-            >
-              Open
-            </button>
+            <button v-if="r.route && router.hasRoute(r.route)" type="button" class="btn sm" @click="openRoute(r.route)">{{ t('common.open') }}</button>
           </td>
         </tr>
       </tbody>
     </table>
   </div>
 
-  <p class="note" style="margin-top: 14px">
-    Business rules (SRS 8) are applied in the engine: data is linked to meter and channel before
-    processing; only validated data is final; estimates and edits are flagged; exceptions stay
-    traceable until resolved, waived or closed; installation dates decide the meter for each day;
-    downstream publication follows eligibility rules.
-  </p>
+  <p class="note" style="margin-top: 14px">{{ t('trace.note') }}</p>
 </template>

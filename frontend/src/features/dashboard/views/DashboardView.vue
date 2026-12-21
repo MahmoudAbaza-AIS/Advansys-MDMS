@@ -12,6 +12,7 @@ import PageHeader from '@/shared/components/PageHeader.vue';
 import { useAsync, usePolling } from '@/shared/composables/useAsync';
 import { addDays, formatDate, formatInstant, formatNumber, formatPct } from '@/shared/formatting/format';
 import { useSimFeed } from '@/features/hes-feed/simFeed';
+import { cssVar } from '@/shared/quality';
 
 /** Prototype dashboard (index.html 562-594) on GET /dashboard?days=30, /admin/audit and the HES simulator. */
 const { t, locale } = useI18n();
@@ -55,7 +56,7 @@ function series(pick: (p: NonNullable<typeof d.value>['trend'][number]) => numbe
   };
 }
 
-const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const css = cssVar;
 const eOption = computed(() => series((p) => p.electricityKwh, css('--el'), 1000));
 const wOption = computed(() => series((p) => p.waterM3, css('--wa')));
 </script>
@@ -117,11 +118,11 @@ const wOption = computed(() => series((p) => p.waterM3, css('--wa')));
           <div class="grid g2">
             <div>
               <h3>{{ t('dashboard.chartElectricity') }}</h3>
-              <EChart :option="eOption" :label="t('dashboard.chartElectricity')" height="200px" />
+              <EChart :option="eOption" :label="t('dashboard.chartElectricity')" unit="MWh" height="200px" />
             </div>
             <div>
               <h3>{{ t('dashboard.chartWater') }}</h3>
-              <EChart :option="wOption" :label="t('dashboard.chartWater')" height="200px" />
+              <EChart :option="wOption" :label="t('dashboard.chartWater')" unit="m³" height="200px" />
             </div>
           </div>
         </div>

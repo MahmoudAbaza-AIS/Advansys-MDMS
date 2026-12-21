@@ -146,9 +146,15 @@ public static class Endpoints
         u.MapGet(string.Empty, async ([AsParameters] ListUsage q, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(q, ct)));
         u.MapGet("/{id:long}", async (long id, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new GetUsage(id), ct)));
         u.MapPost("/{id:long}/queue", async (long id, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new QueueUsage(id), ct)));
+        u.MapGet("/{id:long}/payload", async (long id, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new GetUsagePayload(id), ct)))
+            .WithSummary("Billing payload of a usage transaction (stored in the outbox, or rebuilt as the worker sends it). Contract PROPOSED (Q-06)");
+        u.MapPost("/queue-all", async (IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new QueueAllUsage(), ct)))
+            .WithSummary("Queue every CALCULATED usage transaction for delivery; duplicate blocking applies");
         var o = api.MapGroup("/outbox").WithTags("Usage and billing");
         o.MapGet(string.Empty, async ([AsParameters] ListOutbox q, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(q, ct)));
         o.MapPost("/{id:long}/retry", async (long id, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new RetryOutbox(id), ct)));
+        o.MapPost("/retry-all", async (IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new RetryAllOutbox(), ct)))
+            .WithSummary("Retry every FAILED or DEAD delivery with its original idempotency key");
     }
 
     private static void MapReports(RouteGroupBuilder api)
@@ -161,6 +167,12 @@ public static class Endpoints
         r.MapGet("/consumption", async (DateOnly from, DateOnly to, string? format, IMediator m, CancellationToken ct) => Report(await m.Send(new ConsumptionReport(from, to), ct), format, "consumption-by-district"));
         r.MapGet("/exception-aging", async (string? format, IMediator m, CancellationToken ct) => Report(await m.Send(new ExceptionAgingReport(), ct), format, "exception-aging"));
         r.MapGet("/validation", async (DateOnly from, DateOnly to, string? format, IMediator m, CancellationToken ct) => Report(await m.Send(new ValidationReport(from, to), ct), format, "validation-results"));
+        r.MapGet("/meter-inventory", async (string? format, IMediator m, CancellationToken ct) => Report(await m.Send(new MeterInventoryReport(), ct), format, "meter-inventory"))
+            .WithSummary("Meter inventory by service type, status and configuration (format=csv for CSV)");
+        r.MapGet("/interface-activity", async (DateOnly from, DateOnly to, string? format, IMediator m, CancellationToken ct) => Report(await m.Send(new InterfaceActivityReport(from, to), ct), format, "interface-activity"))
+            .WithSummary("Interface messages by interface and outcome between two local dates (format=csv for CSV)");
+        r.MapGet("/estimated-edited", async (DateOnly from, DateOnly to, string? format, IMediator m, CancellationToken ct) => Report(await m.Send(new EstimatedEditedReport(from, to), ct), format, "estimated-edited"))
+            .WithSummary("Channel-days with estimated or edited intervals (format=csv for CSV)");
     }
 
     private static void MapAdmin(RouteGroupBuilder g)
@@ -183,6 +195,9 @@ public static class Endpoints
         g.MapGet("/interface-messages", async ([AsParameters] ListInterfaceMessages q, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(q, ct)));
         g.MapGet("/audit", async ([AsParameters] SearchAudit q, IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(q, ct)));
         g.MapGet("/audit/verify", async (IMediator m, CancellationToken ct) => TypedResults.Ok(await m.Send(new VerifyAudit(), ct)));
+        g.MapGet("/audit/export", async ([AsParameters] ExportAudit q, IMediator m, CancellationToken ct) =>
+            TypedResults.File(CsvExport.Write(await m.Send(q, ct)), "text/csv; charset=utf-8", "audit-log.csv"))
+            .WithSummary("Audit log as CSV (UTF-8 with BOM, formula-injection safe) with the same filters as /admin/audit");
     }
 
     private static IResult Outcome(AuthOutcome o) => o.Tokens is { } t

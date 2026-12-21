@@ -124,6 +124,25 @@ public sealed record SearchAudit : PageQuery, IQuery<Paged<AuditDto>>
     public DateTime? ToUtc { get; init; }
 }
 
+/// <summary>Exports the audit log as CSV with the same filters as <see cref="SearchAudit"/> (all matching rows, newest first).</summary>
+[RequiresPermission(Perm.AuditView)]
+public sealed record ExportAudit : IQuery<IReadOnlyList<AuditDto>>
+{
+    public string? Username { get; init; }
+
+    public string? Action { get; init; }
+
+    public string? EntityType { get; init; }
+
+    public string? EntityId { get; init; }
+
+    public DateTime? FromUtc { get; init; }
+
+    public DateTime? ToUtc { get; init; }
+
+    public string? Q { get; init; }
+}
+
 public sealed record AuditVerification(bool Valid, long RowsChecked, int Chains, IReadOnlyList<string> Problems, DateTime CheckedAtUtc);
 
 /// <summary>Recomputes every row hash and checks the chain links and sequence numbers.</summary>
@@ -148,6 +167,7 @@ internal sealed class AdminHandlers(IUnitOfWork uow, ICurrentUser me, IAuditWrit
     IRequestHandler<ListInterfaces, IReadOnlyList<InterfaceDto>>,
     IRequestHandler<ListInterfaceMessages, Paged<InterfaceMessageDto>>,
     IRequestHandler<SearchAudit, Paged<AuditDto>>,
+    IRequestHandler<ExportAudit, IReadOnlyList<AuditDto>>,
     IRequestHandler<VerifyAudit, AuditVerification>
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -400,6 +420,21 @@ internal sealed class AdminHandlers(IUnitOfWork uow, ICurrentUser me, IAuditWrit
             "occurred_at_utc DESC, id DESC",
             new Dictionary<string, object?> { ["u"] = TypedNull.Of(request.Username), ["a"] = TypedNull.Of(request.Action), ["e"] = TypedNull.Of(request.EntityType), ["id"] = TypedNull.Of(request.EntityId), ["f"] = TypedNull.Of(request.FromUtc), ["t"] = TypedNull.Of(request.ToUtc) }, request, cancellationToken).ConfigureAwait(false);
         return me.Has(Perm.PiiView) ? page : page with { Items = page.Items.Select(a => a with { ClientIp = null }).ToList() };
+    }
+
+    public async Task<IReadOnlyList<AuditDto>> Handle(ExportAudit request, CancellationToken cancellationToken)
+    {
+        var s = await uow.SessionAsync(cancellationToken).ConfigureAwait(false);
+        var like = string.IsNullOrWhiteSpace(request.Q) ? null : "%" + request.Q.Trim().ToLowerInvariant().Replace("%", string.Empty, StringComparison.Ordinal) + "%";
+        var rows = await s.QueryAsync<AuditDto>(
+            "SELECT id, occurred_at_utc, username, role_codes, action, entity_type, entity_id, before_data, after_data, note, client_ip, corr_id, chain_id, chain_seq, prev_hash, row_hash " +
+            "FROM mdm.audit_log WHERE (@u IS NULL OR username = @u) AND (@a IS NULL OR action = @a) AND (@e IS NULL OR entity_type = @e) AND (@id IS NULL OR entity_id = @id) " +
+            "AND (@f IS NULL OR occurred_at_utc >= @f) AND (@t IS NULL OR occurred_at_utc < @t) " +
+            "AND (@q IS NULL OR LOWER(username) LIKE @q OR LOWER(action) LIKE @q OR LOWER(entity_type) LIKE @q OR LOWER(entity_id) LIKE @q OR LOWER(note) LIKE @q) " +
+            "ORDER BY occurred_at_utc DESC, id DESC",
+            new Dictionary<string, object?> { ["u"] = TypedNull.Of(request.Username), ["a"] = TypedNull.Of(request.Action), ["e"] = TypedNull.Of(request.EntityType), ["id"] = TypedNull.Of(request.EntityId), ["f"] = TypedNull.Of(request.FromUtc), ["t"] = TypedNull.Of(request.ToUtc), ["q"] = TypedNull.Of(like) },
+            cancellationToken).ConfigureAwait(false);
+        return me.Has(Perm.PiiView) ? rows : rows.Select(a => a with { ClientIp = null }).ToList();
     }
 
     public async Task<AuditVerification> Handle(VerifyAudit request, CancellationToken cancellationToken)
