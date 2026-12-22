@@ -20,6 +20,9 @@ using Advansys.Mdms.Landing;
 using worker::Advansys.Mdms.Worker;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -55,6 +58,9 @@ public sealed class MdmsFixture : IAsyncLifetime
     public LocalCalendar Calendar { get; } = LocalCalendar.ForId("Africa/Cairo");
 
     public FakeBilling Billing { get; } = new();
+
+    /// <summary>Log entries written by the in-process API (level, category, message).</summary>
+    public CapturedLogs Logs { get; } = new();
 
     public async ValueTask InitializeAsync()
     {
@@ -101,6 +107,7 @@ public sealed class MdmsFixture : IAsyncLifetime
             b.UseSetting("Mdms:Auth:Mode", "Jwt");
             b.UseSetting("Mdms:Auth:SigningKey", Secret() + Secret() + Secret());
             b.UseSetting("ApiDocs:Enabled", "true");
+            b.ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(this.Logs));
         });
     }
 
@@ -219,9 +226,12 @@ public sealed class MdmsFixture : IAsyncLifetime
 
     private static string Secret() => "Aa1!" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(18)).Replace('/', 'x').Replace('+', 'y');
 
+    // Runtime logins use connection pooling, as the API and worker do in production. Without it every query opened a
+    // new connection; where opening is slow (Docker Desktop port proxy) opens exceeded the 15 s connect timeout and the
+    // API returned 500 (Linux reproduction of CI run 50783714010, Phase F 2026-12-21).
     private string As(string user, string password) => IsSqlServer
-        ? new SqlConnectionStringBuilder(this.SetupConnection) { UserID = user, Password = password, Pooling = false }.ConnectionString
-        : new NpgsqlConnectionStringBuilder(this.SetupConnection) { Username = user, Password = password, Pooling = false }.ConnectionString;
+        ? new SqlConnectionStringBuilder(this.SetupConnection) { UserID = user, Password = password, Pooling = true }.ConnectionString
+        : new NpgsqlConnectionStringBuilder(this.SetupConnection) { Username = user, Password = password, Pooling = true }.ConnectionString;
 
     public sealed record TokenBody(string AccessToken, string RefreshToken);
 }
@@ -263,4 +273,33 @@ public sealed class FakeBilling : IBillingClient
 public sealed class MdmsGroup : ICollectionFixture<MdmsFixture>
 {
     public const string Name = "mdms";
+}
+
+/// <summary>In-memory logger provider for assertions on what the API logs.</summary>
+public sealed class CapturedLogs : ILoggerProvider
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Category, string Message, Exception? Exception)> entries = new();
+
+    public IReadOnlyList<(LogLevel Level, string Category, string Message, Exception? Exception)> Entries => this.entries.ToArray();
+
+    public ILogger CreateLogger(string categoryName) => new Sink(this, categoryName);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Sink(CapturedLogs owner, string category) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Information;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (this.IsEnabled(logLevel))
+            {
+                owner.entries.Enqueue((logLevel, category, formatter(state, exception), exception));
+            }
+        }
+    }
 }

@@ -65,10 +65,17 @@ else if (auth.Mode == "Oidc")
         o.MapInboundClaims = false;
         o.Authority = auth.Authority;
         o.RequireHttpsMetadata = auth.RequireHttpsMetadata;
+        if (!string.IsNullOrWhiteSpace(auth.MetadataAddress))
+        {
+            o.MetadataAddress = auth.MetadataAddress;
+        }
+
         o.TokenValidationParameters = new TokenValidationParameters
         {
-            // Keycloak puts the client in "azp" and "account" in "aud" by default; accept the configured audience or the client id.
-            ValidAudiences = [auth.Audience, auth.ClientId!, "account"],
+            // Configured audience, client id and AdditionalAudiences (Keycloak adds "account" by default). The issuer comes
+            // from the metadata; ValidIssuers adds others (AD FS access tokens use http://<host>/adfs/services/trust).
+            ValidAudiences = OidcClaims.Audiences(auth),
+            ValidIssuers = OidcClaims.Issuers(auth) is { Length: > 0 } issuers ? issuers : null,
             ClockSkew = TimeSpan.FromSeconds(30),
         };
     });
@@ -117,7 +124,7 @@ app.UseMdmsContext();
 app.MapGet("/health/live", () => Results.Text("Healthy", "text/plain"))
    .WithName("HealthLive").WithTags("Health").WithSummary("Liveness probe")
    .WithDescription("200 while the process runs. Does not check the database.");
-app.MapGet("/health/ready", (Advansys.Data.SqlDb db, CancellationToken ct) => Pipeline.ReadyAsync(db, ct))
+app.MapGet("/health/ready", (Advansys.Mdms.Application.Common.IReadinessProbe probe, CancellationToken ct) => Pipeline.ReadyAsync(probe, ct))
    .WithName("HealthReady").WithTags("Health").WithSummary("Readiness probe")
    .WithDescription("200 when the database answers within 3 seconds; 503 otherwise.");
 app.MapMdmsApi();

@@ -62,6 +62,14 @@ public static class SimHost
         var builder = WebApplication.CreateBuilder(args);
         // Runs under the Windows Service Control Manager when started as a service; console and container hosting are unchanged.
         builder.Host.UseWindowsService(o => o.ServiceName = "Advansys HES Simulator");
+
+        // Structured JSON logs with scopes and UTC timestamps, like the API, worker and mock billing (decision 29).
+        builder.Logging.ClearProviders();
+        builder.Logging.AddJsonConsole(o =>
+        {
+            o.IncludeScopes = true;
+            o.UseUtcTimestamp = true;
+        });
         configure?.Invoke(builder);
         if (string.IsNullOrEmpty(builder.Configuration["urls"]))
         {

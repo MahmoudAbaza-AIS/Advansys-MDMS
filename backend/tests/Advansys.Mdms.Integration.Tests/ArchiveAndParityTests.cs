@@ -21,6 +21,11 @@ public sealed class ArchiveAndParityTests(MdmsFixture f)
     private const string Table = "mdm.interface_message";
     private static readonly DateOnly OldMonth = new(2020, 1, 1);
     private const string OldPartition = "interface_message_p202001";
+    private static readonly DateOnly OtherExpiredDay = new(2026, 4, 24);
+    private const string OtherExpiredPartition = "interface_message_p202604";
+
+    /// <summary>Reported as a skip (not a silent pass) so the SQL Server job shows exactly which tests did not run.</summary>
+    private const string SqlServerSkipReason = "PostgreSQL-specific archive scenario: it calls mdm.ensure_partitions and the guarded drop function. On SQL Server the archive job archives and verifies but does not drop (PartitionDropResult.NotSupported).";
 
     private static async Task<JsonElement> Json(HttpResponseMessage r)
     {
@@ -68,10 +73,7 @@ public sealed class ArchiveAndParityTests(MdmsFixture f)
     [Fact]
     public async Task Archive_disabled_policies_archive_nothing_and_drop_nothing()
     {
-        if (MdmsFixture.IsSqlServer)
-        {
-            return;
-        }
+        Assert.SkipWhen(MdmsFixture.IsSqlServer, SqlServerSkipReason);
 
         await this.PrepareOldPartitionAsync();
         var dir = TempDir();
@@ -94,12 +96,18 @@ public sealed class ArchiveAndParityTests(MdmsFixture f)
     [Fact]
     public async Task Archive_success_records_verified_with_matching_checksum_and_drop_waits_for_allow_drop()
     {
-        if (MdmsFixture.IsSqlServer)
-        {
-            return;
-        }
+        Assert.SkipWhen(MdmsFixture.IsSqlServer, SqlServerSkipReason);
 
         await this.PrepareOldPartitionAsync();
+
+        // Regression (CI run 50783714010): whether another expired partition existed depended on test order. The
+        // daylight-saving scenario creates April 2026 partitions, and xUnit orders tests by a hash, so the drop count
+        // was 1 on one machine and 2 on another. Create that partition here so every run exercises the same case.
+        await using (var setup0 = await MdmsFixture.Open(f.SetupConnection))
+        {
+            await setup0.ScalarAsync<int>("SELECT mdm.ensure_partitions(@f, @t)", new { f = OtherExpiredDay, t = OtherExpiredDay.AddDays(1) });
+        }
+
         var dir = TempDir();
         var db = new SqlDb(MdmsFixture.Module(), f.AppConnection);
         await using var s = await MdmsFixture.Open(f.AppConnection);
@@ -131,9 +139,12 @@ public sealed class ArchiveAndParityTests(MdmsFixture f)
             Assert.True(await PartitionExistsAsync(s));
 
             // AllowDrop is true and the archive is VERIFIED: the guarded function drops it and marks it DROPPED.
+            // The April 2026 partition created above is also older than the retention window, so it is archived and
+            // dropped in the same run: at least two drops, whatever other tests ran before.
             var drop = await Job(db).RunAsync(s, new ArchiveOptions(dir, true, "it-archive"), CancellationToken.None);
-            Assert.Equal(1, drop.Dropped);
+            Assert.True(drop.Dropped >= 2, $"Expected the partition under test and the April 2026 partition to be dropped, dropped {drop.Dropped}, skipped {drop.DropSkipped}.");
             Assert.False(await PartitionExistsAsync(s));
+            Assert.Equal(0, await s.ScalarAsync<long>("SELECT COUNT(*) FROM mdm.v_partition WHERE schema_name = 'mdm' AND partition_name = @p", new { p = OtherExpiredPartition }));
             Assert.Equal("DROPPED", Assert.Single(await ArchivesAsync(s)).Status);
             Assert.True(File.Exists(path));
         }
@@ -142,16 +153,14 @@ public sealed class ArchiveAndParityTests(MdmsFixture f)
             await DisablePoliciesAsync(s);
             await using var setup = await MdmsFixture.Open(f.SetupConnection);
             await setup.ScalarAsync<int>("SELECT mdm.ensure_partitions(@f, @t)", new { f = OldMonth, t = OldMonth.AddDays(1) });
+            await setup.ScalarAsync<int>("SELECT mdm.ensure_partitions(@f, @t)", new { f = OtherExpiredDay, t = OtherExpiredDay.AddDays(1) });
         }
     }
 
     [Fact]
     public async Task Failed_archive_records_failed_and_deletes_nothing_and_drop_is_refused_when_not_verified()
     {
-        if (MdmsFixture.IsSqlServer)
-        {
-            return;
-        }
+        Assert.SkipWhen(MdmsFixture.IsSqlServer, SqlServerSkipReason);
 
         await this.PrepareOldPartitionAsync();
         var blocker = Path.Combine(Path.GetTempPath(), "mdms-archive-file-" + Guid.NewGuid().ToString("N"));
@@ -190,6 +199,49 @@ public sealed class ArchiveAndParityTests(MdmsFixture f)
             await DisablePoliciesAsync(s);
             File.Delete(blocker);
         }
+    }
+
+    [Fact]
+    public async Task Commissioning_feed_creates_meters_in_stock_and_records_duplicates_and_rejections()
+    {
+        var now = DateTime.UtcNow;
+        await using (var hes = await MdmsFixture.Open(f.HesConnection))
+        {
+            await hes.ExecuteAsync(
+                "INSERT INTO hes.commissioning (meter_no, serial_no, service_type, device_config_code, manufacturer, model, firmware, commissioned_at_utc, corr_id) VALUES " +
+                "('EM790001', 'SN-EM790001', 'E', 'ELEC-1P', 'Acme', 'M1', '1.0', @t, 'corr-comm-e'), " +
+                "('WM790002', 'SN-WM790002', 'W', 'WATER', 'Acme', 'W1', '1.0', @t, 'corr-comm-w'), " +
+                "('EM790001', 'SN-EM790001', 'E', 'ELEC-1P', 'Acme', 'M1', '1.0', @t, 'corr-comm-dup'), " +
+                "('EM790003', 'SN-EM790003', 'E', 'NO-SUCH-CONFIG', 'Acme', 'M1', '1.0', @t, 'corr-comm-bad')",
+                new { t = now });
+        }
+
+        await f.RunWorkerAsync(1);
+
+        await using var s = await MdmsFixture.Open(f.AppConnection);
+        var statuses = await s.QueryAsync<CommissionStatus>(
+            "SELECT meter_no, status, error_text FROM hes.commissioning WHERE corr_id IN ('corr-comm-e', 'corr-comm-w', 'corr-comm-dup', 'corr-comm-bad') ORDER BY id");
+        Assert.Equal(["PROCESSED", "PROCESSED", "DUPLICATE", "REJECTED"], statuses.Select(x => x.Status));
+        Assert.Contains("NO-SUCH-CONFIG", statuses[3].ErrorText, StringComparison.Ordinal);
+
+        foreach (var (meter, service) in new[] { ("EM790001", "E"), ("WM790002", "W") })
+        {
+            var device = await s.QuerySingleOrDefaultAsync<CommissionedDevice>(
+                "SELECT id, service_type, status, source FROM mdm.device WHERE meter_no = @m", new { m = meter });
+            Assert.NotNull(device);
+            Assert.Equal(service, device.ServiceType);
+            Assert.Equal("IN_STOCK", device.Status);
+            Assert.Equal("HES", device.Source);
+            Assert.True(await s.ScalarAsync<long>("SELECT COUNT(*) FROM mdm.measuring_component WHERE device_id = @id", new { id = device.Id }) > 0);
+        }
+
+        Assert.Equal(1, await s.ScalarAsync<long>("SELECT COUNT(*) FROM mdm.device WHERE meter_no = 'EM790001'"));
+        Assert.Equal(0, await s.ScalarAsync<long>("SELECT COUNT(*) FROM mdm.device WHERE meter_no = 'EM790003'"));
+        Assert.Equal(2, await s.ScalarAsync<long>("SELECT COUNT(*) FROM mdm.interface_message WHERE message_ref IN ('EM790001', 'WM790002') AND outcome = 'ACCEPTED'"));
+
+        var adm = await f.ClientAsync("adm");
+        var listed = await Json(await adm.GetAsync("/api/v1/devices?q=em790001"));
+        Assert.Contains(listed.GetProperty("items").EnumerateArray(), d => d.GetProperty("meterNo").GetString() == "EM790001" && d.GetProperty("status").GetString() == "IN_STOCK");
     }
 
     [Fact]
@@ -315,4 +367,8 @@ public sealed class ArchiveAndParityTests(MdmsFixture f)
     }
 
     private sealed record ArchiveState(long Id, string Status, string? ArchiveUri, long? RowCount, string? ChecksumSha256, string? ErrorText);
+
+    private sealed record CommissionStatus(string MeterNo, string Status, string? ErrorText);
+
+    private sealed record CommissionedDevice(long Id, string ServiceType, string Status, string Source);
 }

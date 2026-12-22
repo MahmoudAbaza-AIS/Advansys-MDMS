@@ -1,0 +1,125 @@
+{
+  "RunAtUtc": "2026-12-21T17:27:11.8300970Z",
+  "Target": "disposable Testcontainers PostgreSQL (removed after the run)",
+  "DatabaseVersion": "PostgreSQL 16.16 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit",
+  "OperatingSystem": "Microsoft Windows 10.0.26200",
+  "Runtime": ".NET 10.0.8",
+  "LogicalProcessors": 12,
+  "Meters": 20000,
+  "ElectricityMeters": 14000,
+  "WaterMeters": 6000,
+  "Days": 1,
+  "FirstDay": "2026-12-19",
+  "LastDay": "2026-12-19",
+  "IngestionLoops": 4,
+  "SetupSeconds": 21.268,
+  "LandingMessages": 20000,
+  "LandingIntervalRows": 2832000,
+  "LandingRegisterRows": 20000,
+  "LandingSeconds": 58.594,
+  "LandingMessagesPerSecond": 341.3,
+  "LandingRowsPerSecond": 48674,
+  "ProcessedMessages": 20000,
+  "ProcessingSeconds": 568.77,
+  "ProcessedMessagesPerSecond": 35.2,
+  "ProcessedIntervalRowsPerSecond": 4979.2,
+  "LandingStatuses": {
+    "PROCESSED": 20000
+  },
+  "MeasurementDayStatuses": {
+    "FINAL": 54000
+  },
+  "Exceptions": 0,
+  "StoredRows": {
+    "mdm.interval_value": 2832000,
+    "mdm.measurement_day": 54000,
+    "mdm.register_value": 20000,
+    "mdm.imd": 54000,
+    "mdm.interval_change": 0
+  },
+  "PartitionedTableSizes": [
+    {
+      "TableName": "hes.interval_read",
+      "HeapBytes": 227147776,
+      "IndexBytes": 121298944,
+      "TotalBytes": 348528640,
+      "Partitions": 4
+    },
+    {
+      "TableName": "hes.read_batch",
+      "HeapBytes": 6553600,
+      "IndexBytes": 4562944,
+      "TotalBytes": 11157504,
+      "Partitions": 1
+    },
+    {
+      "TableName": "hes.register_read",
+      "HeapBytes": 1769472,
+      "IndexBytes": 827392,
+      "TotalBytes": 2629632,
+      "Partitions": 1
+    },
+    {
+      "TableName": "mdm.audit_log",
+      "HeapBytes": 0,
+      "IndexBytes": 32768,
+      "TotalBytes": 40960,
+      "Partitions": 1
+    },
+    {
+      "TableName": "mdm.imd",
+      "HeapBytes": 13934592,
+      "IndexBytes": 5136384,
+      "TotalBytes": 19111936,
+      "Partitions": 1
+    },
+    {
+      "TableName": "mdm.interface_message",
+      "HeapBytes": 4333568,
+      "IndexBytes": 3325952,
+      "TotalBytes": 7700480,
+      "Partitions": 1
+    },
+    {
+      "TableName": "mdm.interval_change",
+      "HeapBytes": 0,
+      "IndexBytes": 16384,
+      "TotalBytes": 24576,
+      "Partitions": 1
+    },
+    {
+      "TableName": "mdm.interval_value",
+      "HeapBytes": 147841024,
+      "IndexBytes": 140689408,
+      "TotalBytes": 288628736,
+      "Partitions": 4
+    },
+    {
+      "TableName": "mdm.measurement_day",
+      "HeapBytes": 7856128,
+      "IndexBytes": 3940352,
+      "TotalBytes": 11829248,
+      "Partitions": 1
+    },
+    {
+      "TableName": "mdm.register_value",
+      "HeapBytes": 1703936,
+      "IndexBytes": 843776,
+      "TotalBytes": 2580480,
+      "Partitions": 1
+    }
+  ],
+  "DatabaseBytes": 753548311,
+  "UsageSeconds": 741.475,
+  "UsageRequestStatuses": {
+    "DONE": 2
+  },
+  "UsageTransactionStatuses": {
+    "CALCULATED": 20000
+  },
+  "DashboardMilliseconds": [
+    1661.8,
+    347.9,
+    195.8
+  ]
+}

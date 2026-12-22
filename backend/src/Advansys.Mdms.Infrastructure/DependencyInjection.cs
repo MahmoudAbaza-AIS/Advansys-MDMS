@@ -23,6 +23,8 @@ public static class DependencyInjection
         services.AddSingleton<ISettings, DbSettings>();
         services.AddSingleton<IPartitionMaintenance, PartitionMaintenance>();
         services.AddSingleton<IPartitionArchiveStore, PartitionArchiveStore>();
+        services.AddSingleton<IReadinessProbe, DatabaseReadinessProbe>();
+        services.AddSingleton<IUserDirectory, UserDirectory>();
         services.AddSingleton<Advansys.Mdms.Application.Features.Operations.ArchiveJob>();
         services.AddSingleton(new AuditChain(processName));
         services.AddScoped<UnitOfWork>();

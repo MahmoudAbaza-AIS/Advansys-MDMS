@@ -1,6 +1,6 @@
 # Requirements traceability
 
-Last updated: 2026-12-13 (manager decisions MDMS-01…32 added from MDC; audit 2026-12-13).
+Last updated: 2026-12-21 (§0 verdicts reconciled with the gap matrix and publish document). Section 1 added 2026-12-13 (manager decisions MDMS-01…32 from MDC; audit 2026-12-13).
 
 **Implementation status**: NOT STARTED · SCAFFOLD (structure only, no behaviour) · SCHEMA ONLY (tables/constraints exist, no application logic) · PARTIAL · DONE.
 **Verification**: PASS · FAIL · BLOCKED · NOT RUN — evidence is in [status.md](status.md). Results from the reference documents are never used as evidence.
@@ -12,40 +12,45 @@ Source abbreviations: **Brief** = engagement brief supplied by the user on 2026-
 
 ## 0. Verdicts on 2026-12-21
 
-Evidence: [evidence/release-2026-12-21.md](evidence/release-2026-12-21.md) and [gap-matrix.md](gap-matrix.md).
+Evidence: [evidence/release-2026-12-21.md](evidence/release-2026-12-21.md),
+[evidence/follow-up-2026-12-21.md](evidence/follow-up-2026-12-21.md) and [gap-matrix.md](gap-matrix.md).
 Section 1 keeps the verdicts recorded on 2026-12-13.
+
+**Score 2026-12-21: 17 MET, 15 PARTIAL, 0 NOT MET.** Reconciled on 2026-12-21 with the gap matrix and the publish
+document §5 (MDMS-29 corrected from MET to PARTIAL in this table).
 
 | ID | Verdict 2026-12-21 | Note |
 |---|---|---|
-| MDMS-01 | PARTIAL | Versioned ZIP with manifest and checksums passes clean-extract verification; the working tree is uncommitted |
+| MDMS-01 | PARTIAL | Versioned ZIP with manifest and checksums passes clean-extract verification; a clean archive needs a committed tree (owner commit) |
 | MDMS-02 | MET | Repository layout and README |
-| MDMS-04 | PARTIAL | Banned libraries absent; licence check and SBOM pass; SqlClient SNI licence flag open |
+| MDMS-03 | PARTIAL | Per-milestone criteria in [milestone-exit-criteria.md](milestone-exit-criteria.md), confirmed by the owner (Q-23); GitHub Actions run failed on `9b5d0ac`; IIS runtime not run |
+| MDMS-04 | PARTIAL | Banned libraries absent; licence check (now failing on unreviewed non-SPDX licences) and SBOM pass. SqlClient SNI licence is proprietary Microsoft terms: owner decision Q-25; Oracle Q-09 |
 | MDMS-05 | MET | .NET 10; framework-dependent publish mode recorded |
-| MDMS-06 | MET | Clean Architecture and in-house mediator with unit tests |
+| MDMS-06 | PARTIAL | In-house mediator with unit tests; API holds no data-access code; simulator provider selectable; architecture test 17/17 (Phase F). Handler SQL through `DbSession` awaits the owner decision in ADR-0009 (a) |
 | MDMS-07 | PARTIAL | PostgreSQL, SQL Server and ODBC runtime evidence; Oracle runtime blocked (Q-09) |
 | MDMS-08 | MET | Separate worker with ingestion/VEE, events, usage, billing, housekeeping and archive loops |
 | MDMS-09 | MET | One database, `hes` and `mdm`, least-privilege identities |
 | MDMS-10 | MET | Status-column polling on PostgreSQL and SQL Server |
 | MDMS-11 | MET | One row per interval; DST tests |
-| MDMS-12 | PARTIAL | Sizing model and 2,000-meter benchmark; 1,000,000-meter load test not run |
+| MDMS-12 | PARTIAL | Sizing model with a proposed target (N, H owner decisions) and staged benchmark (Phase F); 1,000,000-meter run BLOCKED on hardware |
 | MDMS-13 | PARTIAL | Partitioning, daily totals, bulk loading and archive job; Oracle runtime blocked |
 | MDMS-14 | MET | Default fleet of 2,000 meters, configurable; demo seed refused in Production |
 | MDMS-15 | MET | UTC storage and Africa/Cairo default |
 | MDMS-16 | PARTIAL | PostgreSQL and SQL Server suites pass; Oracle blocked |
-| MDMS-17 | MET | Simulator service and Vue control page |
-| MDMS-18 | MET | Ten defect types, backfill, events, commissioning and commands |
+| MDMS-17 | MET | Simulator service and Vue control page; control page operated in Chrome against its API, scenario `commission-5` changed landing data |
+| MDMS-18 | MET | Ten defect types, backfill, events, commands and commissioning; commissioning integration test passed on PostgreSQL and SQL Server |
 | MDMS-19 | MET | Vue stack, Advansys theme and Manrope |
-| MDMS-20 | MET | ECharts across dashboard, dialogs and reports |
-| MDMS-21 | PARTIAL | Six locales and RTL verified in the browser; native review pending |
-| MDMS-22 | PARTIAL | JWT and Keycloak OIDC verified; Entra ID and AD FS not run |
-| MDMS-23 | PARTIAL | Six roles and editable roles in API and UI; matrix approval Q-04 |
+| MDMS-20 | MET | ECharts across dashboard, dialogs and reports; units beside the axes, clear of the legends; multi-axis report keeps both axes |
+| MDMS-21 | PARTIAL | Six locales and RTL verified in the browser; review packet with 0 missing keys (Phase F); native review BLOCKED on reviewers |
+| MDMS-22 | PARTIAL | JWT, Keycloak OIDC and explicit no-auth demo verified; no-auth refused in Production; Entra ID and AD FS configurable and claim-tested, runtime BLOCKED on a test tenant and farm |
+| MDMS-23 | PARTIAL | Six roles and editable roles in API and UI; drift test model = code = database (Phase F); approval sheet delivered; matrix approval Q-04 |
 | MDMS-24 | MET | Core features in backend and UI |
 | MDMS-25 | MET | Billing outbox and mock billing; contract Q-06 |
 | MDMS-26 | MET | Manual UI, CSV, XLSX, REST sync and HES commissioning; path count Q-15 |
-| MDMS-27 | PARTIAL | Full Compose stack passed; IIS guide written; IIS runtime not run |
-| MDMS-28 | PARTIAL | Workflows written and steps passed locally; run on GitHub not run |
-| MDMS-29 | MET | xUnit, Vitest and Playwright passed; structured logs and health checks |
-| MDMS-30 | PARTIAL | Markdown, C4 levels 1–4 and sequences; seven Word documents on the Advansys template (Q-02 resolved); Word layout check open |
+| MDMS-27 | PARTIAL | Full Compose stack passed; CI job builds it from the Dockerfiles (not yet run, owner push); IIS and service registration BLOCKED (no Windows Server, no elevation) |
+| MDMS-28 | PARTIAL | Workflows written; both failures of run 50783714010 reproduced and fixed with regression guards (Phase F); green run BLOCKED on the owner push |
+| MDMS-29 | PARTIAL | xUnit, Vitest and Playwright passed locally. Corrected 2026-12-21 from MET. OpenTelemetry out of scope (Q-22). Logging and health re-checked and fixed in Phase F; the Playwright mock job root cause is fixed; green GitHub run BLOCKED on the owner push |
+| MDMS-30 | PARTIAL | Markdown, C4 levels 1–4 and sequences; seven Word documents on the Advansys template (Q-02 resolved); exported to PDF with contents page numbers. Saving the contents into the `.docx` is BLOCKED on this machine (Word automation cannot save). Documents use Aptos as the brief requires (Q-24 resolved 2026-12-21) |
 | MDMS-31 | MET | Configuration reference |
 | MDMS-32 | MET | Technology inventory refreshed |
 

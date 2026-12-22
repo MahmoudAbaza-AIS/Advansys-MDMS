@@ -44,11 +44,13 @@ jobs:
         with:
           global-json-file: global.json
       - name: Advansys.Data
-        run: dotnet test --project shared/tests/Advansys.Data.Tests -c Release
+        run: bash .github/scripts/run-dotnet-tests.sh shared/tests/Advansys.Data.Tests 0 40
       - name: Domain (includes Africa/Cairo daylight-saving days)
-        run: dotnet test --project backend/tests/Advansys.Mdms.Domain.Tests -c Release
-      - name: HES simulator
-        run: dotnet test --project hes-simulator/tests/Advansys.HesSim.Tests -c Release
+        run: bash .github/scripts/run-dotnet-tests.sh backend/tests/Advansys.Mdms.Domain.Tests 0 83
+      - name: HES simulator (PostgreSQL)
+        run: bash .github/scripts/run-dotnet-tests.sh hes-simulator/tests/Advansys.HesSim.Tests 0 60
+      - name: Architecture (layer boundaries, decision 6 / ADR-0009)
+        run: bash .github/scripts/run-dotnet-tests.sh backend/tests/Advansys.Mdms.Architecture.Tests 0 17
       - name: Time-zone data for Africa/Cairo
         shell: pwsh
         run: ./deploy/windows/check-timezone.ps1
@@ -76,9 +78,9 @@ jobs:
       - name: Docker available
         run: docker version
       - name: Database tests (PostgreSQL)
-        run: dotnet test --project database/tests/Advansys.Mdms.Database.Tests -c Release -- --filter-not-trait "Provider=SqlServer"
+        run: bash .github/scripts/run-dotnet-tests.sh database/tests/Advansys.Mdms.Database.Tests 0 24 --filter-not-trait "Provider=SqlServer"
       - name: Integration tests (PostgreSQL)
-        run: dotnet test --project backend/tests/Advansys.Mdms.Integration.Tests -c Release
+        run: bash .github/scripts/run-dotnet-tests.sh backend/tests/Advansys.Mdms.Integration.Tests 0 27
 
   sqlserver-tests:
     name: SQL Server database and integration tests
@@ -92,11 +94,16 @@ jobs:
       - name: Docker available
         run: docker version
       - name: Database tests (SQL Server 2022)
-        run: dotnet test --project database/tests/Advansys.Mdms.Database.Tests -c Release -- --filter-trait "Provider=SqlServer"
+        run: bash .github/scripts/run-dotnet-tests.sh database/tests/Advansys.Mdms.Database.Tests 0 13 --filter-trait "Provider=SqlServer"
+      - name: HES simulator (SQL Server 2022)
+        env:
+          MDMS_SIM_PROVIDER: SqlServer
+        run: bash .github/scripts/run-dotnet-tests.sh hes-simulator/tests/Advansys.HesSim.Tests 0 60
       - name: Integration tests (SQL Server 2022)
         env:
           MDMS_IT_PROVIDER: SqlServer
-        run: dotnet test --project backend/tests/Advansys.Mdms.Integration.Tests -c Release
+        # Three archive tests are PostgreSQL-specific and report as skipped (with a reason) on SQL Server.
+        run: bash .github/scripts/run-dotnet-tests.sh backend/tests/Advansys.Mdms.Integration.Tests 3 27
 
   frontend:
     name: Frontend (typecheck, lint, unit tests, locale parity, build)
@@ -112,6 +119,9 @@ jobs:
       - name: npm ci
         working-directory: frontend
         run: npm ci
+      - name: Vite mode files tracked (.env.mock, .env.api, .env.production)
+        working-directory: frontend
+        run: npm run check:mode-files
       - name: Typecheck
         working-directory: frontend
         run: npm run typecheck
@@ -242,3 +252,16 @@ jobs:
         run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example --profile demo --profile oidc config --quiet
       - name: Validate isolated override
         run: docker compose -p advansys-mdms-stack -f deploy/docker-compose.yml -f deploy/docker-compose.isolated.yml --env-file deploy/.env.example config --quiet
+
+  compose-stack:
+    name: Docker Compose stack from the Dockerfiles (clean start, health, demo seed)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Create deploy/.env with random local passwords, first administrator and demo seeding on
+        run: |
+          python3 deploy/scripts/new-local-env.py
+          sed -i -e 's/^MDMS_SEED_DEMO=.*/MDMS_SEED_DEMO=true/' -e 's/^MDMS_BOOTSTRAP_ADMIN=.*/MDMS_BOOTSTRAP_ADMIN=true/' deploy/.env
+      - name: Build, start, wait for the seed, check health, then down -v
+        run: bash deploy/scripts/compose-smoke.sh deploy/.env mdms-ci

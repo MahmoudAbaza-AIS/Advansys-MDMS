@@ -114,7 +114,15 @@ public sealed class HesStore
         }
 
         await using var s = await this.Db.OpenAsync(ct);
-        await s.ScalarAsync<int>("SELECT hes.ensure_partitions(@p_from, @p_to)", new { p_from = from, p_to = to }, ct);
+        if (s.Dialect.Kind == DbProviderKind.SqlServer)
+        {
+            // SQL Server: one procedure maintains the partition functions of both schemas (granted to hes_writer).
+            await s.ExecuteAsync("EXEC mdm.usp_ensure_partitions @p_from, @p_to", new { p_from = from, p_to = to }, ct);
+        }
+        else
+        {
+            await s.ScalarAsync<int>("SELECT hes.ensure_partitions(@p_from, @p_to)", new { p_from = from, p_to = to }, ct);
+        }
         for (var d = from; d <= to; d = d.AddDays(1))
         {
             this.ensuredDays[d.DayNumber] = true;

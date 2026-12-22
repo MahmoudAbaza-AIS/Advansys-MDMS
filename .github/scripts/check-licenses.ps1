@@ -77,10 +77,24 @@ $nugetRows | Export-Csv -Path (Join-Path $OutputDirectory 'licenses-nuget.csv') 
 $npmRows | Export-Csv -Path (Join-Path $OutputDirectory 'licenses-npm.csv') -NoTypeInformation -Encoding UTF8
 
 $problems = @()
+$ownerDecisions = @()
+# Licences that are not SPDX expressions (a licence file or URL) must be reviewed in license-review.json, so a
+# proprietary licence cannot pass unnoticed (Phase F, WP-05: Microsoft.Data.SqlClient.SNI.runtime had passed this way).
+$reviewPath = Join-Path $PSScriptRoot 'license-review.json'
+$review = if (Test-Path $reviewPath) { (Get-Content $reviewPath -Raw -Encoding UTF8 | ConvertFrom-Json).packages } else { $null }
 foreach ($r in $nugetRows + $npmRows) {
     if ($Allow -contains $r.Package) { continue }
     if ($r.License -eq 'UNKNOWN') { $problems += "$($r.Package) $($r.Version): licence information missing" }
     elseif ($r.License -match $disallowed) { $problems += "$($r.Package) $($r.Version): disallowed licence $($r.License)" }
+    elseif ($r.License -match '^(file|url):') {
+        $entry = if ($review) { $review.PSObject.Properties[$r.Package].Value } else { $null }
+        if (-not $entry -or @($entry.versions) -notcontains $r.Version) {
+            $problems += "$($r.Package) $($r.Version): licence '$($r.License)' is not an SPDX expression and is not reviewed in .github/scripts/license-review.json"
+        }
+        elseif (-not $entry.openSource) {
+            $ownerDecisions += "$($r.Package) $($r.Version): $($entry.licenseName) - $($entry.status)"
+        }
+    }
 }
 
 $summary = New-Object System.Collections.Generic.List[string]
@@ -98,7 +112,12 @@ if ($problems.Count) {
     $problems | ForEach-Object { $summary.Add("- $_") }
 }
 else {
-    $summary.Add('No missing or disallowed licences.')
+    $summary.Add('No missing, disallowed or unreviewed licences.')
+}
+if ($ownerDecisions.Count) {
+    $summary.Add('')
+    $summary.Add('## Not open source: owner decision pending (decision 4)')
+    $ownerDecisions | ForEach-Object { $summary.Add("- $_") }
 }
 [IO.File]::WriteAllLines((Join-Path $OutputDirectory 'licenses-summary.md'), $summary)
 
@@ -111,5 +130,10 @@ if ($problems.Count) {
     Write-Host "FAIL: $($problems.Count) licence finding(s)."
     exit 1
 }
-Write-Host 'PASS: licence check.'
+if ($ownerDecisions.Count) {
+    Write-Host "PASS: licence check, with $($ownerDecisions.Count) reviewed package(s) that are not open source (owner decision pending, decision 4)."
+}
+else {
+    Write-Host 'PASS: licence check.'
+}
 exit 0

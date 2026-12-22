@@ -9,6 +9,23 @@ Harness: [tools/load/README.md](../../tools/load/README.md).
 
 Units: 1 GB = 10^9 bytes; 1 TB = 10^12 bytes.
 
+## 0. Target (owner decision pending)
+
+Proposed form of the decision-12 target, added 2026-12-21:
+
+> For **1,000,000 meters** (70 % electricity with two 15-minute channels, 30 % water with one hourly channel), the
+> previous local day (D-1) is landed, validated (VEE), stored and turned into usage transactions within **N hours**
+> of the last reading arriving, on hardware **H**, with the dashboard answering in under **2 seconds** during the run.
+
+| Parameter | Proposal | Status |
+|---|---|---|
+| N (hours for D-1 ingestion, VEE and usage) | 6 | **Owner decision**: not given in the brief |
+| H (database and worker hardware) | One database server, 16 cores, 64 GB RAM, NVMe storage; workers on separate hosts | **Owner decision**: not given |
+| Dashboard response | 2 s at the 95th percentile during the run | Proposal |
+
+Until N and H are decided, the measurements in section 5 are compared with the arrival windows in 5.1, and no
+pass or fail is stated for 1,000,000 meters.
+
 ## 1. Assumptions
 
 Every row marked **Assumption** is a choice made for this estimate. It is not an agreed requirement.
@@ -127,6 +144,39 @@ fall in proportion. No such policy is decided.
 
 Machine: Intel Core i7-10850H, 6 cores, 12 logical processors; PostgreSQL 16.16 in a Docker container on the same
 machine. The readings contained no defects and produced no exceptions.
+
+### 5.2a Staged runs, Phase F (2026-12-21)
+
+Same machine and harness, one simulated day, 4 ingestion loops, PostgreSQL 16.16 in a disposable container with
+default memory settings (`shared_buffers` 128 MB; Docker VM 7.6 GB RAM). Raw results:
+`tools/load/results/phase-f-2000-meters.json`, `phase-f-20000-meters.json`.
+
+| Measure | 2,000 meters | 20,000 meters | 100,000 meters |
+|---|---|---|---|
+| Landing rows written | 285,200 | 2,852,000 | — |
+| Landing write, rows/s | 135,111 | 48,674 | — |
+| Ingestion and VEE, messages/s | 67.3 | 35.2 | about 21 (partial, see below) |
+| Usage calculation, s (service points/s) | 49.8 (40) | 741.5 (27) | NOT RUN |
+| Dashboard query, ms (cold, warm, warm) | 141, 81, 59 | 1,662, 348, 196 | NOT RUN |
+| Database size per meter-day | 41.5 kB | 37.7 kB | — |
+| `mdm.interval_value` heap / index | 14.8 MB / 9.8 MB | 147.8 MB / 140.7 MB | — |
+
+The 100,000-meter run was **stopped** by the session host because the machine ran low on memory, after about
+14,000 of 100,000 messages had been processed (roughly 21 messages/s). No result file was written.
+
+Observations (measured, two complete points only):
+- Throughput per message **falls as the data grows** (67 → 35 → about 21 messages/s). Scaling is not linear on
+  this host; the database working set outgrows the default buffers. A straight-line extrapolation from these runs
+  would overstate capacity, so none is given.
+- Usage calculation is slower than ingestion and also falls with size. The worker processes each usage request in
+  **one transaction, one service point after another, on one thread** (`UsageLoop`). At 1,000,000 meters that is one
+  very long transaction per service type. Proposal: split requests into batches of service points, commit per batch,
+  and run usage loops in parallel; then measure again.
+- The interval index grows as fast as the table (index/heap 0.66 → 0.95), consistent with random-order inserts into
+  the primary-key B-tree.
+
+A 1,000,000-meter day needs roughly 38–42 GB for one day of data alone and more memory than this host has:
+**BLOCKED on hardware** (target hardware H is an owner decision, section 0).
 
 ### 5.3 Comparison
 

@@ -81,7 +81,20 @@ Default addresses on the local machine:
 
 ### Compose project and existing database
 
-The Compose project is named `advansys-mdms`. The database service is `db`, its container is `mdms-db`, and its data is in the volume `advansys-mdms_mdms-db-data`. Starting the stack reuses that container and volume.
+The Compose project is named `advansys-mdms`. Every container has a readable name:
+
+| Service | Container | Runs |
+|---|---|---|
+| frontend | `MDMS-Web-App` | always |
+| api | `MDMS-API` | always |
+| worker | `MDMS-Worker` | always |
+| db | `MDMS-Database` | always |
+| hessim | `MDMS-HES-Simulator` | profile `demo` |
+| mockbilling | `MDMS-Mock-Billing` | profile `demo` |
+| keycloak | `MDMS-Keycloak` | profile `oidc` |
+| db-init, admin-bootstrap, demo-seed, keycloak-init | `MDMS-Database-Init`, `MDMS-Admin-Bootstrap`, `MDMS-Demo-Seed`, `MDMS-Keycloak-Init` | once, then exit |
+
+`MDMS_CONTAINER_PREFIX` (default `MDMS`) changes the prefix. Docker names cannot contain spaces, so the words are joined with hyphens. The database data is in the volume `advansys-mdms_mdms-db-data`. A database container created by an older version under the name `mdms-db` is recreated as `MDMS-Database` on the next `up`; the data stays in the volume.
 
 To run a separate copy without using the existing container or volume:
 
@@ -89,7 +102,7 @@ To run a separate copy without using the existing container or volume:
 docker compose -p advansys-mdms-stack -f deploy/docker-compose.yml -f deploy/docker-compose.isolated.yml --env-file deploy/.env up -d --build
 ```
 
-Give the copy free host ports in its environment file, for example `MDMS_DB_PORT=55433`.
+Give the copy free host ports in its environment file, for example `MDMS_DB_PORT=55433`. If the default copy is running at the same time, also give it another container prefix, for example `MDMS_CONTAINER_PREFIX=MDMS-Stack`.
 
 Stop the stack without deleting data:
 

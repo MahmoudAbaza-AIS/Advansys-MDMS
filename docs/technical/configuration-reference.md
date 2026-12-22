@@ -59,7 +59,7 @@ configuration at start-up and stops the API when it is unsafe.
 |---|---|---|---|---|---|---|
 | `Mdms:Auth:Mode` | string: `Jwt`, `Oidc` or `None` | `Jwt` | Any other value stops start-up. `None` is refused when the environment is `Production` and requires `AllowNoAuthDemo=true`. | Standard (§1.1). Compose: `MDMS_AUTH_MODE`. | Not secret. | `Jwt` |
 | `Mdms:Auth:Issuer` | string | `advansys-mdms` | Used to issue and validate local tokens in `Jwt` mode. | Standard. Compose: `MDMS_JWT_ISSUER`. | Not secret. | `advansys-mdms` |
-| `Mdms:Auth:Audience` | string | `advansys-mdms-api` | `Jwt`: required audience of local tokens. `Oidc`: accepted audience, together with `ClientId` and `account`. | Standard. Compose: `MDMS_JWT_AUDIENCE`. | Not secret. | `advansys-mdms-api` |
+| `Mdms:Auth:Audience` | string | `advansys-mdms-api` | `Jwt`: required audience of local tokens. `Oidc`: accepted audience, together with `ClientId` and `AdditionalAudiences`. | Standard. Compose: `MDMS_JWT_AUDIENCE`. | Not secret. | `advansys-mdms-api` |
 | `Mdms:Auth:SigningKey` | string | none | Required in `Jwt` mode; at least 32 bytes in UTF-8. HMAC-SHA256. | Standard. Compose: `MDMS_JWT_SIGNING_KEY`. | **Secret.** Supply through an environment variable or secret store. Never commit. | `<random value of at least 32 bytes>` |
 | `Mdms:Auth:AccessTokenMinutes` | integer | `15` | Lifetime of local access tokens. | Standard. | Not secret. | `15` |
 | `Mdms:Auth:RefreshTokenHours` | integer | `12` | Lifetime of local refresh tokens. Refresh tokens rotate; reuse of a rotated token revokes its family. | Standard. | Not secret. | `12` |
@@ -67,7 +67,11 @@ configuration at start-up and stops the API when it is unsafe.
 | `Mdms:Auth:ClientId` | string | none | Required in `Oidc` mode. Public client id used by the browser (authorization code with PKCE, no client secret). | Standard. Compose: `MDMS_OIDC_CLIENT_ID`, default `mdms-web`. | Not secret. | `mdms-web` |
 | `Mdms:Auth:Scopes` | string | `openid profile email` | Scopes requested by the browser in `Oidc` mode. | Standard. | Not secret. | `openid profile email` |
 | `Mdms:Auth:RequireHttpsMetadata` | boolean | `true` | `false` is refused when the environment is `Production`. Use `false` only for a local identity provider over HTTP. | Standard. Compose: `MDMS_OIDC_REQUIRE_HTTPS`, default `true`. | Not secret. | `true` |
-| `Mdms:Auth:UsernameClaim` | string | `preferred_username` | Claim of an OIDC token that carries the user name. Unknown OIDC users are created as `SSO` users without roles; an administrator assigns roles. | Standard. | Not secret. | `preferred_username` |
+| `Mdms:Auth:UsernameClaim` | string, comma-separated | `preferred_username` | Claims of an OIDC token that carry the user name; the first present wins. Keycloak and Entra ID v2: `preferred_username`. Entra ID v1 and AD FS: `upn` or `unique_name`. Unknown OIDC users are created as `SSO` users without roles; an administrator assigns roles (Q-16). | Standard. | Not secret. | `preferred_username,upn,unique_name` |
+| `Mdms:Auth:SubjectClaim` | string, comma-separated | `sub,oid` | Claims carrying the stable external subject stored on SSO users; the first present wins, then the name-identifier claim. Entra ID: `oid,sub`. AD FS: `sub,nameid`. | Standard. | Not secret. | `oid,sub` |
+| `Mdms:Auth:MetadataAddress` | URL | none | OIDC discovery document when it is not `<Authority>/.well-known/openid-configuration`. | Standard. | Not secret. | `https://adfs.example/adfs/.well-known/openid-configuration` |
+| `Mdms:Auth:ValidIssuers` | string, comma-separated | empty | Issuers accepted in addition to the one in the metadata. AD FS access tokens use `http://<host>/adfs/services/trust`. | Standard. Environment: `Mdms__Auth__ValidIssuers`. | Not secret. | `http://adfs.example/adfs/services/trust` |
+| `Mdms:Auth:AdditionalAudiences` | string, comma-separated | `account` | Audiences accepted besides `Audience` and `ClientId`. Keycloak puts `account` in `aud`; set an empty value for Entra ID and AD FS. | Standard. Environment: `Mdms__Auth__AdditionalAudiences`. | Not secret. | `account` |
 | `Mdms:Auth:DemoUser` | string | `demo` | `None` mode: every request runs as this user, which must exist and be active. | Standard. | Not secret. | `demo` |
 | `Mdms:Auth:AllowNoAuthDemo` | boolean | `false` | Must be `true` for `None` mode. Has no effect in other modes. | Standard. Compose: `MDMS_ALLOW_NO_AUTH_DEMO`. | Not secret. | `false` |
 
@@ -75,7 +79,7 @@ Mode behaviour:
 
 - **Jwt**: local users sign in with `POST /api/v1/auth/login`. Only users with `auth_source = LOCAL` are accepted.
   Five failed attempts lock the account for 15 minutes.
-- **Oidc**: the API validates bearer tokens issued by `Authority`. Only users with `auth_source = SSO` are accepted.
+- **Oidc**: the API validates bearer tokens issued by `Authority`. Only users with `auth_source = SSO` are accepted. Settings per identity provider (Keycloak, Microsoft Entra ID, AD FS) and a test script for each: [identity-providers.md](../deployment/identity-providers.md).
 - **None**: local demonstration only. Requests run as `DemoUser` without a token.
 
 Resolved users and their permissions are cached for 15 seconds (`UserResolver`). Changing a user or role through the
@@ -160,7 +164,7 @@ Defined in `hes-simulator/src/Advansys.HesSim.Service/Options/SimulatorOptions.c
 | `Simulator:ApiKey` | string | empty | When set, `/api/v1/sim/*` requires header `X-Api-Key`. | Standard. Compose: `MDMS_SIM_API_KEY`. | **Secret.** | `<secret>` |
 | `Simulator:AllowInProduction` | boolean | `false` | The simulator refuses to start when the environment is `Production` unless this is `true`; it then logs a warning. | Standard. Compose sets `false`. | Not secret. | `false` |
 | `Simulator:InstanceName` | string | `hessim` | Written to `picked_by` and `sim_run.started_by`. | Standard. | Not secret. | `hessim` |
-| `Simulator:Database:Provider` | string | `PostgreSql` | Only `PostgreSql` is implemented. | Standard. | Not secret. | `PostgreSql` |
+| `Simulator:Database:Provider` | string: `PostgreSql` or `SqlServer` | `PostgreSql` | Selects the same `Advansys.Data` provider module as the backend (ADR-0009). Any other value stops start-up with the supported list. Tests: PostgreSQL and SQL Server (`MDMS_SIM_PROVIDER`). | Standard. | Not secret. | `PostgreSql` |
 | `Simulator:Database:ConnectionString` | string | empty | Login in role `hes_writer` (login `mdms_hes`). When empty, readiness reports unhealthy and fleet synchronisation is skipped. | Standard. Compose builds it from `MDMS_DB_NAME` and `MDMS_HES_DB_PASSWORD`. | **Secret.** | `Host=localhost;Port=55432;Database=mdms;Username=mdms_hes;Password=<secret>` |
 | `Simulator:Database:CommandTimeoutSeconds` | integer | `120` | | Standard. | Not secret. | `120` |
 | `Simulator:Fleet:ElectricityMeters` | integer | `1400` | | Standard. Compose: `MDMS_SIM_ELECTRICITY_METERS`. | Not secret. | `1400` |

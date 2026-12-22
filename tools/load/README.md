@@ -12,9 +12,12 @@ PostgreSQL 16 database. It supports the estimates in
    until no landing messages remain.
 3. **Storage**: heap, index and total size of each partitioned table in schemas `hes` and `mdm`, row counts, landing
    statuses, measurement-day statuses and the number of VEE exceptions.
+4. **Usage calculation** (added 2026-12-21): one usage request per service type for the run's days, drained by
+   the worker's `UsageLoop` (`UsageSeconds`, request and transaction statuses). Billing delivery is not measured.
+5. **Dashboard query** (added 2026-12-21): the real `GetDashboard(14)` handler through the in-house mediator,
+   three times: the first is cold, the other two warm (`DashboardMilliseconds`).
 
-The readings contain no defects. The harness does not call the simulator or the HTTP API, and it does not measure
-usage calculation or billing delivery.
+The readings contain no defects. The harness does not call the simulator or the HTTP API.
 
 ## Safety
 

@@ -51,6 +51,82 @@ public sealed class ScenarioTests(MdmsFixture f)
         Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/api/v1/auth/login", new { username = "bil", password = MdmsFixture.Password })).StatusCode);
     }
 
+    /// <summary>
+    /// Decision 23 drift guard (Phase F, Q-04): the permissions the API serves from the database, the permission
+    /// constants the handlers check and the model catalogue are the same 28 codes, and every seeded role holds exactly
+    /// the PROPOSED grants of the model. Fails if any of the three is changed without the others.
+    /// </summary>
+    [Fact]
+    public async Task Permission_catalogue_and_proposed_matrix_match_model_code_and_database()
+    {
+        var model = Advansys.Mdms.DbModel.MdmsModel.Permissions.Select(p => p.Code).ToHashSet(StringComparer.Ordinal);
+        var constants = typeof(Advansys.Mdms.Application.Common.Perm)
+            .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(x => x.IsLiteral).Select(x => (string)x.GetRawConstantValue()!).ToHashSet(StringComparer.Ordinal);
+        var adm = await f.ClientAsync("adm");
+        var served = (await Json(await adm.GetAsync("/api/v1/admin/permissions"))).EnumerateArray()
+            .Select(p => p.GetProperty("code").GetString()!).ToHashSet(StringComparer.Ordinal);
+
+        Assert.Equal(28, model.Count);
+        Assert.True(constants.SetEquals(model), "Perm constants differ from the model: " + string.Join(", ", constants.Except(model).Concat(model.Except(constants))));
+        Assert.True(served.SetEquals(model), "Database permissions differ from the model: " + string.Join(", ", served.Except(model).Concat(model.Except(served))));
+
+        var roles = (await Json(await adm.GetAsync("/api/v1/admin/roles"))).EnumerateArray().ToList();
+        Assert.Equal(6, Advansys.Mdms.DbModel.MdmsModel.ProposedMatrix.Count);
+        foreach (var (role, codes) in Advansys.Mdms.DbModel.MdmsModel.ProposedMatrix)
+        {
+            var r = roles.Single(x => x.GetProperty("code").GetString() == role);
+            var grants = r.GetProperty("permissions").EnumerateArray().ToList();
+            Assert.True(grants.Select(g => g.GetProperty("code").GetString()!).ToHashSet(StringComparer.Ordinal).SetEquals(codes), $"{role} grants differ from the PROPOSED matrix");
+            Assert.All(grants, g => Assert.Equal("PROPOSED", g.GetProperty("origin").GetString()));
+            Assert.True(r.GetProperty("isSystem").GetBoolean(), $"{role} should be a system role");
+        }
+    }
+
+    /// <summary>
+    /// Decision 29 logging (Phase F): an expected refusal is logged once at Information with status and code, not as an
+    /// "unhandled exception" at Error with a stack trace; the problem response still carries the correlation id.
+    /// </summary>
+    [Fact]
+    public async Task Expected_refusals_are_logged_as_information_not_as_errors()
+    {
+        var ops = await f.ClientAsync("ops1");
+        var corr = "it-refusal-" + Guid.NewGuid().ToString("N")[..8];
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/api/v1/admin/audit");
+        req.Headers.Add("X-Correlation-ID", corr);
+        var denied = await ops.SendAsync(req);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal(corr, JsonDocument.Parse(await denied.Content.ReadAsStringAsync()).RootElement.GetProperty("correlationId").GetString());
+        var missing = await ops.GetAsync("/api/v1/devices/987654321");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        var entries = f.Logs.Entries;
+        Assert.Contains(entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Information && e.Message.Contains("refused with 403 forbidden: GET /api/v1/admin/audit", StringComparison.Ordinal));
+        Assert.Contains(entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Information && e.Message.Contains("refused with 404", StringComparison.Ordinal) && e.Message.Contains("/api/v1/devices/987654321", StringComparison.Ordinal));
+        Assert.DoesNotContain(entries, e => e.Level >= Microsoft.Extensions.Logging.LogLevel.Error && e.Exception is Advansys.Mdms.Application.Common.AppException { Status: < 500 });
+        Assert.DoesNotContain(entries, e => e.Category == "Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware");
+    }
+
+    /// <summary>
+    /// Regression (Phase F): with pooling off every query opened a new connection, and on a slow Docker network the
+    /// 15 s connect timeout surfaced as HTTP 500 in U03, U03b and U08. Runtime logins must pool, as in production.
+    /// </summary>
+    [Fact]
+    public async Task Runtime_logins_pool_connections_like_production()
+    {
+        var pooled = MdmsFixture.IsSqlServer
+            ? new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(f.AppConnection).Pooling && new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(f.HesConnection).Pooling
+            : new Npgsql.NpgsqlConnectionStringBuilder(f.AppConnection).Pooling && new Npgsql.NpgsqlConnectionStringBuilder(f.HesConnection).Pooling;
+        Assert.True(pooled, "App and HES test logins must use connection pooling.");
+
+        // 50 sequential sessions open and close through the pool.
+        for (var i = 0; i < 50; i++)
+        {
+            await using var s = await MdmsFixture.Open(f.AppConnection);
+            Assert.Equal(1, await s.ScalarAsync<int>("SELECT 1"));
+        }
+    }
+
     [Fact]
     public async Task U02_master_data_configuration_determines_channels_and_pii_is_masked()
     {

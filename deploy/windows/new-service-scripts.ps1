@@ -155,9 +155,9 @@ foreach ($d in $definitions) {
         & sc.exe config $name binPath= "`"$exe`"" start= delayed-auto | Out-Null
     }
     else {
-        $args = @('create', $name, 'binPath=', "`"$exe`"", 'start=', 'delayed-auto', 'DisplayName=', $d.Display, 'obj=', $ServiceAccount)
-        if ($plainPassword) { $args += @('password=', $plainPassword) }
-        & sc.exe @args
+        $scArgs = @('create', $name, 'binPath=', "`"$exe`"", 'start=', 'delayed-auto', 'DisplayName=', $d.Display, 'obj=', $ServiceAccount)
+        if ($plainPassword) { $scArgs += @('password=', $plainPassword) }
+        & sc.exe @scArgs
         if ($LASTEXITCODE -ne 0) { throw "sc.exe create $name failed with exit code $LASTEXITCODE" }
     }
     if ($existing -and $plainPassword) {

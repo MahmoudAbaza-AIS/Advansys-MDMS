@@ -4,7 +4,9 @@
 //   1. landing write throughput (bulk COPY into hes.read_batch, hes.interval_read, hes.register_read);
 //   2. ingestion + VEE throughput of the real worker ingestion loop (Advansys.Mdms.Worker.IngestionLoop),
 //      with a configurable number of parallel loops;
-//   3. storage used by the high-volume tables, split into heap and indexes.
+//   3. storage used by the high-volume tables, split into heap and indexes;
+//   4. usage calculation time of the real worker usage loop for the run's days;
+//   5. duration of the real dashboard query (GetDashboard through the mediator), cold and warm.
 //
 // Safety: the only accepted target is "disposable-testcontainers". The harness starts its own container,
 // installs the generated schema into it and removes the container at the end. It never reads a connection
@@ -21,6 +23,11 @@ using Advansys.Mdms.Domain.Time;
 using Advansys.Mdms.Infrastructure.Data;
 using Advansys.Mdms.Landing;
 using Advansys.Mdms.Worker;
+using Advansys.Mdms.Application.Features.Reports;
+using Advansys.Mdms.Application.Messaging;
+using Advansys.Mdms.Infrastructure;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Testcontainers.PostgreSql;
 
@@ -143,10 +150,47 @@ internal static class Program
 
         processing.Stop();
 
+        // Usage calculation for the run's days: one request per service type, drained by the real worker loop.
+        await using (var q = await db.OpenAsync().ConfigureAwait(false))
+        {
+            foreach (var st in new[] { "E", "W" })
+            {
+                await q.ExecuteAsync(
+                    "INSERT INTO mdm.usage_request (request_no, service_point_id, service_type, period_start, period_end, auto_queue, status, requested_by, requested_at_utc) VALUES (@no, NULL, @st, @ps, @pe, @aq, 'NEW', 'load-benchmark', @now)",
+                    new { no = "LOAD-" + st, st, ps = days[0], pe = days[^1], aq = false, now = DateTime.UtcNow }).ConfigureAwait(false);
+            }
+        }
+
+        var usage = Stopwatch.StartNew();
+        var usageLoop = new UsageLoop(db, new WorkerOptions { WorkerId = "load-benchmark" }, settings, TimeProvider.System, NullLogger<UsageLoop>.Instance);
+        while (await usageLoop.DrainOnceAsync(CancellationToken.None).ConfigureAwait(false) > 0)
+        {
+        }
+
+        usage.Stop();
+
+        // Dashboard: the real GetDashboard handler through the mediator, timed cold and warm.
+        var dashboardMs = new List<double>();
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Mdms:Database:Provider"] = "PostgreSql", ["Mdms:Database:ConnectionString"] = connectionString }).Build();
+        var services = new ServiceCollection().AddLogging().AddMdmsCore(config, "load-benchmark");
+        services.AddScoped<ICurrentUser, BenchmarkUser>();
+        await using (var sp = services.BuildServiceProvider())
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                await using var scope = sp.CreateAsyncScope();
+                var sw = Stopwatch.StartNew();
+                _ = await scope.ServiceProvider.GetRequiredService<IMediator>().Send(new GetDashboard(14), CancellationToken.None).ConfigureAwait(false);
+                dashboardMs.Add(Math.Round(sw.Elapsed.TotalMilliseconds, 1));
+            }
+        }
+
         await using var s = await db.OpenAsync().ConfigureAwait(false);
         var statuses = await s.QueryAsync<StatusCount>("SELECT status, COUNT(*) AS count FROM hes.read_batch GROUP BY status ORDER BY status", null).ConfigureAwait(false);
         var dayStatuses = await s.QueryAsync<StatusCount>("SELECT status, COUNT(*) AS count FROM mdm.measurement_day GROUP BY status ORDER BY status", null).ConfigureAwait(false);
         var exceptions = await s.ScalarAsync<long>("SELECT COUNT(*) FROM mdm.vee_exception", null).ConfigureAwait(false);
+        var usageTxns = await s.QueryAsync<StatusCount>("SELECT status, COUNT(*) AS count FROM mdm.usage_txn GROUP BY status ORDER BY status", null).ConfigureAwait(false);
+        var usageRequests = await s.QueryAsync<StatusCount>("SELECT status, COUNT(*) AS count FROM mdm.usage_request GROUP BY status ORDER BY status", null).ConfigureAwait(false);
         var stored = new Dictionary<string, long>(StringComparer.Ordinal)
         {
             ["mdm.interval_value"] = await s.ScalarAsync<long>("SELECT COUNT(*) FROM mdm.interval_value", null).ConfigureAwait(false),
@@ -205,7 +249,11 @@ internal static class Program
             exceptions,
             stored,
             sizes,
-            dbBytes);
+            dbBytes,
+            Math.Round(usage.Elapsed.TotalSeconds, 3),
+            usageRequests.ToDictionary(x => x.Status, x => x.Count),
+            usageTxns.ToDictionary(x => x.Status, x => x.Count),
+            dashboardMs);
     }
 
     /// <summary>Creates accounts, service points, devices, measuring components and installations with set-based inserts.</summary>
@@ -398,7 +446,29 @@ internal sealed record BenchmarkResult(
     long Exceptions,
     Dictionary<string, long> StoredRows,
     IReadOnlyList<TableSize> PartitionedTableSizes,
-    long DatabaseBytes);
+    long DatabaseBytes,
+    double UsageSeconds,
+    Dictionary<string, long> UsageRequestStatuses,
+    Dictionary<string, long> UsageTransactionStatuses,
+    IReadOnlyList<double> DashboardMilliseconds);
+
+/// <summary>Read-only benchmark identity for the dashboard query (report.view only).</summary>
+internal sealed class BenchmarkUser : ICurrentUser
+{
+    public bool IsAuthenticated => true;
+
+    public long? UserId => null;
+
+    public string Username => "load-benchmark";
+
+    public IReadOnlyList<string> Roles { get; } = ["AUD"];
+
+    public IReadOnlySet<string> Permissions { get; } = new HashSet<string>([Perm.ReportView], StringComparer.Ordinal);
+
+    public string CorrelationId => "load-benchmark";
+
+    public string? ClientIp => null;
+}
 
 internal sealed class Options
 {

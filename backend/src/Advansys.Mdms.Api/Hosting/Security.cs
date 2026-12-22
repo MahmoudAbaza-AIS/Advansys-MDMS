@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using Advansys.Data;
 using Advansys.Mdms.Application.Common;
 using Advansys.Mdms.Application.Features.Auth;
 using Microsoft.IdentityModel.Tokens;
@@ -42,14 +41,74 @@ public sealed class AuthOptions
     /// <summary>Gets or sets a value indicating whether OIDC metadata must use HTTPS (false only for local Keycloak over http).</summary>
     public bool RequireHttpsMetadata { get; set; } = true;
 
-    /// <summary>Gets or sets the claim carrying the user name in OIDC tokens.</summary>
+    /// <summary>
+    /// Gets or sets the claims carrying the user name in OIDC tokens, comma-separated, first present wins.
+    /// Keycloak and Entra ID v2: <c>preferred_username</c>; Entra ID v1 and AD FS: <c>upn</c> or <c>unique_name</c>.
+    /// </summary>
     public string UsernameClaim { get; set; } = "preferred_username";
+
+    /// <summary>
+    /// Gets or sets the claims carrying the stable external subject, comma-separated, first present wins.
+    /// Keycloak: <c>sub</c>; Entra ID: <c>oid</c> (object id, stable across applications) or <c>sub</c>; AD FS: <c>sub</c> or <c>nameid</c>.
+    /// </summary>
+    public string SubjectClaim { get; set; } = "sub,oid";
+
+    /// <summary>Gets or sets the OIDC metadata document URL when it is not under the authority (optional).</summary>
+    public string? MetadataAddress { get; set; }
+
+    /// <summary>
+    /// Gets or sets further accepted token issuers, comma-separated (optional). AD FS access tokens carry
+    /// <c>http://&lt;host&gt;/adfs/services/trust</c>, which differs from the authority URL.
+    /// </summary>
+    public string ValidIssuers { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets audiences accepted besides <see cref="Audience"/> and <see cref="ClientId"/>. Comma-separated; empty for none. Keycloak adds <c>account</c>.</summary>
+    public string AdditionalAudiences { get; set; } = "account";
 
     /// <summary>Gets or sets the user that every request runs as in None mode (must exist; created by demo seeding).</summary>
     public string DemoUser { get; set; } = "demo";
 
     /// <summary>Gets or sets a value indicating whether None mode is explicitly allowed (local demo only; refused in Production).</summary>
     public bool AllowNoAuthDemo { get; set; }
+}
+
+/// <summary>Maps OIDC token claims to the user name and external subject (Keycloak, Entra ID, AD FS). Pure, unit-tested.</summary>
+public static class OidcClaims
+{
+    /// <summary>First non-empty value of the comma-separated claim types, in order.</summary>
+    public static string? First(ClaimsPrincipal principal, string claimTypes)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+        foreach (var type in (claimTypes ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var value = principal.FindFirst(type)?.Value;
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The user name used to find the application user.</summary>
+    public static string? Username(ClaimsPrincipal principal, AuthOptions options) => First(principal, options?.UsernameClaim ?? string.Empty);
+
+    /// <summary>The external subject stored for an SSO user; falls back to the name identifier claim.</summary>
+    public static string? Subject(ClaimsPrincipal principal, AuthOptions options)
+        => First(principal, options?.SubjectClaim ?? string.Empty) ?? principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+    /// <summary>Issuers accepted in addition to the metadata issuer.</summary>
+    public static string[] Issuers(AuthOptions options) => List(options?.ValidIssuers);
+
+    private static string[] List(string? csv) => (csv ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>Audiences accepted for OIDC access tokens.</summary>
+    public static string[] Audiences(AuthOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return new[] { options.Audience, options.ClientId }.Concat(List(options.AdditionalAudiences)).Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a!).Distinct(StringComparer.Ordinal).ToArray();
+    }
 }
 
 /// <summary>Validates the authentication configuration at start-up.</summary>
@@ -180,7 +239,7 @@ public sealed class HttpCurrentUser : ICurrentUser
 public sealed record UserPrincipal(long UserId, string Username, IReadOnlyList<string> Roles, IReadOnlySet<string> Permissions);
 
 /// <summary>Maps an authenticated principal (local JWT, OIDC token, or the demo user) to an active application user. Cached for 15 seconds.</summary>
-public sealed class UserResolver(SqlDb db, AuthOptions options, TimeProvider clock, ILogger<UserResolver> log)
+public sealed class UserResolver(IUserDirectory directory, AuthOptions options, TimeProvider clock, ILogger<UserResolver> log)
 {
     private readonly ConcurrentDictionary<string, (DateTimeOffset At, UserPrincipal? User)> cache = new(StringComparer.Ordinal);
 
@@ -204,8 +263,8 @@ public sealed class UserResolver(SqlDb db, AuthOptions options, TimeProvider clo
         }
         else
         {
-            key = principal.FindFirst(options.UsernameClaim)?.Value;
-            subject = principal.FindFirst(JwtRegisteredClaimNames.Sub)?.Value ?? principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            key = OidcClaims.Username(principal, options);
+            subject = OidcClaims.Subject(principal, options);
         }
 
         if (string.IsNullOrEmpty(key))
@@ -218,26 +277,19 @@ public sealed class UserResolver(SqlDb db, AuthOptions options, TimeProvider clo
             return hit.User;
         }
 
-        await using var s = await db.OpenAsync(ct).ConfigureAwait(false);
-        var row = await s.QuerySingleOrDefaultAsync<UserRow>("SELECT id, username, auth_source, is_active FROM mdm.app_user WHERE username = @u", new { u = key }, ct).ConfigureAwait(false);
+        var row = await directory.FindAsync(key, ct).ConfigureAwait(false);
         if (row is null && options.Mode == "Oidc")
         {
             // ASSUMPTION (Q-16): SSO users are provisioned on first sign-in with no roles; an administrator grants roles.
-            var id = await s.InsertReturningIdAsync(
-                "INSERT INTO mdm.app_user (username, display_name, auth_source, external_subject, is_active, created_at_utc, created_by) VALUES (@u, @n, 'SSO', @sub, @a, @now, 'sso-provisioning')",
-                "id",
-                new { u = key, n = principal.FindFirst("name")?.Value ?? key, sub = subject, a = true, now = clock.GetUtcNow().UtcDateTime },
-                ct).ConfigureAwait(false);
-            Log.Provisioned(log, key, id);
-            row = new UserRow(id, key, "SSO", true);
+            row = await directory.ProvisionSsoAsync(key, principal.FindFirst("name")?.Value ?? key, subject, clock.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false);
+            Log.Provisioned(log, key, row.Id);
         }
 
         UserPrincipal? user = null;
         if (row is { IsActive: true } && (options.Mode != "Jwt" || row.AuthSource == "LOCAL") && (options.Mode != "Oidc" || row.AuthSource == "SSO"))
         {
-            var roles = await s.QueryAsync<string>("SELECT r.code FROM mdm.user_role ur JOIN mdm.app_role r ON r.id = ur.role_id WHERE ur.user_id = @id ORDER BY r.code", new { id = row.Id }, ct).ConfigureAwait(false);
-            var perms = await s.QueryAsync<string>("SELECT DISTINCT rp.permission_code FROM mdm.user_role ur JOIN mdm.role_permission rp ON rp.role_id = ur.role_id WHERE ur.user_id = @id", new { id = row.Id }, ct).ConfigureAwait(false);
-            user = new UserPrincipal(row.Id, row.Username, roles, perms.ToHashSet(StringComparer.Ordinal));
+            var grants = await directory.GrantsAsync(row.Id, ct).ConfigureAwait(false);
+            user = new UserPrincipal(row.Id, row.Username, grants.Roles, grants.Permissions);
         }
 
         this.cache[key] = (clock.GetUtcNow(), user);
@@ -247,5 +299,4 @@ public sealed class UserResolver(SqlDb db, AuthOptions options, TimeProvider clo
     /// <summary>Clears the cache (after role or user changes).</summary>
     public void Clear() => this.cache.Clear();
 
-    private sealed record UserRow(long Id, string Username, string AuthSource, bool IsActive);
 }

@@ -30,6 +30,29 @@ if (-not (Test-Path $tool)) {
 & $tool (Join-Path $Root 'Advansys.Mdms.slnx') -o $OutputDirectory -F Json -fn 'sbom-dotnet.cdx.json' -t
 if ($LASTEXITCODE -ne 0) { throw 'CycloneDX generation for .NET failed.' }
 
+# Components whose nuspec has a licence file instead of an SPDX expression come out of CycloneDX without a licence.
+# Copy the reviewed licence name from license-review.json so the SBOM states it (Phase F, WP-05).
+$reviewPath = Join-Path $PSScriptRoot 'license-review.json'
+if (Test-Path $reviewPath) {
+    $review = (Get-Content $reviewPath -Raw -Encoding UTF8 | ConvertFrom-Json).packages
+    $sbomPath = Join-Path $OutputDirectory 'sbom-dotnet.cdx.json'
+    $sbom = Get-Content $sbomPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $enriched = 0
+    foreach ($c in @($sbom.components)) {
+        $entry = $review.PSObject.Properties[$c.name].Value
+        if ($entry -and -not $c.licenses -and @($entry.versions) -contains $c.version) {
+            $lic = [pscustomobject]@{ license = [pscustomobject]@{ name = $entry.licenseName } }
+            $c | Add-Member -NotePropertyName licenses -NotePropertyValue @($lic) -Force
+            $props = @([pscustomobject]@{ name = 'advansys:licence-review'; value = $entry.status })
+            foreach ($f in $entry.nativeFiles.PSObject.Properties) { $props += [pscustomobject]@{ name = 'advansys:native-file'; value = "$($f.Name) sha256:$($f.Value)" } }
+            $c | Add-Member -NotePropertyName properties -NotePropertyValue $props -Force
+            $enriched++
+        }
+    }
+    [IO.File]::WriteAllText($sbomPath, ($sbom | ConvertTo-Json -Depth 100), (New-Object Text.UTF8Encoding($false)))
+    Write-Host "Licence review applied to $enriched SBOM component(s)."
+}
+
 foreach ($p in @(@('frontend', 'sbom-frontend.cdx.json'), @('hes-simulator/control-ui', 'sbom-control-ui.cdx.json'))) {
     $dir = Join-Path $Root $p[0]
     if (-not (Test-Path (Join-Path $dir 'node_modules'))) {

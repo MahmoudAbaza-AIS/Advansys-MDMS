@@ -20,7 +20,20 @@ Last updated: 2026-12-10 (session 1). Reference files are confidential: they are
 | `reference/manager-decisions.md` (32 agreed decisions) | **SUPPLIED 2026-12-13 as a checklist**, saved verbatim to `reference/manager-decisions-checklist.md` (MDC) | Decisions MDMS-01…32 are traced individually in requirements-traceability.md §1 and audited in audit-2026-12-13.md. The checklist states each decision's required evidence; it does not replace the SRS. |
 | MDMS SRS v0.3 (6 Dec 2026) | **MISSING** | 37 requirement IDs and titles are known only from secondary documents (Test Plan §8, Architecture doc §4.4). Wording, priority and acceptance criteria cannot be confirmed. SRS sections cited by secondary docs (2.3 user classes, 5.2 retention, 6 interfaces, OD-07, OD-09, OD-11) are unread. |
 | Original HTML simulator | **MISSING** | The ten defect types and VEE rule list are known only from the HES Simulator Guide §5 and Architecture doc §3.4. Channel codes, defect parameters and expected outcomes cannot be confirmed (Q-03, Q-07). |
-| `Advansys_Document_Template_Sample.docx` | **MISSING** | Word deliverables will be produced as clearly labelled drafts. A file `~/Downloads/AIS Template.docx` exists but its identity as the Advansys template is unconfirmed and it has not been used (Q-02). |
+| `Advansys_Document_Template_Sample.docx` | **MISSING** under this name | 2026-12-21: the SA supplied `AIS Template (1).docx`, which is in the repository root. `tools/docs/build_word.py` generates the seven Word documents in `docs/word/` on it (Q-02 resolved). Its fonts are Helvetica Neue; the brief names Aptos. |
+
+### 2026-12-21: decision brief supplied as email text
+
+The SA pasted the manager's email with the 32 agreed decisions and the branding line: "Advansys Light (navy #092055,
+royal #2050F0, cyan #00C0E0, grey #EFEFEF); Aptos in documents, Manrope in the app. Word template:
+Advansys_Document_Template_Sample.docx." Its 32 topics are the decisions traced as MDMS-01…32 in `requirements-traceability.md` §1.
+Consequences: Q-24 (Word font) is answered with **Aptos**; decision 22 reads "SSO via OpenID Connect (Keycloak default,
+Entra/ADFS compatible)".
+
+The same day the SA also copied the eleven secondary documents listed below into the `docs/` root
+(`docs/ADV-MDMS-*.docx`, `docs/ADV-MDMS-Training.pptx`, dated 10 Dec 2026, untracked). They are the **prior build's**
+documents, identical in role to the copies in `reference/generated-docs/`: requirements input only, never evidence.
+The deliverables of this build are generated into `docs/word/` by `tools/docs/build_word.py`.
 
 ## Secondary sources — staged in `reference/generated-docs/` (copied from ~/Downloads, 10 Dec 2026)
 

@@ -18,4 +18,8 @@ public static partial class Log
     /// <summary>Unhandled error.</summary>
     [LoggerMessage(1003, LogLevel.Error, "Unhandled error")]
     public static partial void Unhandled(ILogger logger, Exception exception);
+
+    /// <summary>An expected refusal (validation, permission, not found, conflict). No stack trace: it is not a fault.</summary>
+    [LoggerMessage(1004, LogLevel.Information, "Request refused with {Status} {Code}: {Method} {Path}")]
+    public static partial void Refused(ILogger logger, int status, string code, string method, string path);
 }

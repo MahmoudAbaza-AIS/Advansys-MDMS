@@ -32,7 +32,7 @@ cd hes-simulator/control-ui && npm ci && npm run build && npm test && cd ../..
 
 # 2. A fresh database for the simulator on the Compose PostgreSQL (never drops anything)
 set -a; . deploy/.env; set +a
-docker exec mdms-db psql -U "$MDMS_DB_SETUP_USER" -d "$MDMS_DB_NAME" -c "CREATE DATABASE mdms_sim"
+docker exec MDMS-Database psql -U "$MDMS_DB_SETUP_USER" -d "$MDMS_DB_NAME" -c "CREATE DATABASE mdms_sim"
 dotnet run --project database/tools/Advansys.Mdms.DbTool -- init \
   --connection "Host=localhost;Port=$MDMS_DB_PORT;Database=mdms_sim;Username=$MDMS_DB_SETUP_USER;Password=$MDMS_DB_SETUP_PASSWORD"
 

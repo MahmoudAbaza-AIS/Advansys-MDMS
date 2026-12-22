@@ -18,7 +18,8 @@
     "test:e2e:mock": "playwright test --project=mock-chromium",
     "test:e2e:api": "playwright test --project=api-chromium",
     "locale:parity": "vitest run src/shared/i18n/locale-parity.test.ts",
-    "licenses": "node scripts/list-licenses.mjs"
+    "licenses": "node scripts/list-licenses.mjs",
+    "check:mode-files": "node scripts/check-mode-files.mjs"
   },
   "dependencies": {
     "@fontsource/manrope": "5.3.0",

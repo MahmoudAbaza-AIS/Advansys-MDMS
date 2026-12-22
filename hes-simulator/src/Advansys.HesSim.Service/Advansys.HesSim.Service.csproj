@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\shared\src\Advansys.Data\Advansys.Data.csproj" />
     <ProjectReference Include="..\..\..\shared\src\Advansys.Data.PostgreSql\Advansys.Data.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\..\shared\src\Advansys.Data.SqlServer\Advansys.Data.SqlServer.csproj" />
     <ProjectReference Include="..\..\..\shared\src\Advansys.Mdms.Landing\Advansys.Mdms.Landing.csproj" />
     <ProjectReference Include="..\..\..\backend\src\Advansys.Mdms.Domain\Advansys.Mdms.Domain.csproj" />
   </ItemGroup>

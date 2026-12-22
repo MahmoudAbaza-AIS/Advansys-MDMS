@@ -32,6 +32,19 @@ public sealed class HostTests
     }
 
     [Fact]
+    public async Task Service_logs_structured_json_with_scopes_and_utc_timestamps()
+    {
+        // Decision 29 (Phase F): the simulator used the plain console logger while the other hosts wrote JSON.
+        await using var app = SimHost.Build(["--environment", "Development", "--urls", "http://127.0.0.1:0"]);
+        var console = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.Extensions.Logging.Console.ConsoleLoggerOptions>>().Value;
+        Assert.Equal(Microsoft.Extensions.Logging.Console.ConsoleFormatterNames.Json, console.FormatterName);
+        var json = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.Extensions.Logging.Console.JsonConsoleFormatterOptions>>().Value;
+        Assert.True(json.IncludeScopes);
+        Assert.True(json.UseUtcTimestamp);
+        Assert.Single(app.Services.GetServices<Microsoft.Extensions.Logging.ILoggerProvider>());
+    }
+
+    [Fact]
     public async Task Cli_refuses_in_production()
     {
         await Assert.ThrowsAsync<ProductionRefusedException>(() => Cli.SimCli.RunAsync(["export-masterdata", "--environment", "Production", "--out", Path.GetTempPath()], TextWriter.Null));

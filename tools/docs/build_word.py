@@ -34,7 +34,8 @@ PREPARED_BY = "Mahmoud Abaza"
 APPROVER = "Mahmoud Abbas"
 CONFIDENTIALITY = "Advansys Confidential"
 VERSION = "1.0"
-OPEN_DECISIONS = "SRS v0.3 (Q-01), Q-04, Q-05, Q-06, Q-07, Q-09 and Q-21"
+OPEN_DECISIONS = "SRS v0.3 (Q-01), Q-04, Q-05, Q-06, Q-07, Q-09, Q-21 and Q-25 (SqlClient SNI licence)"
+DOCUMENT_FONT = "Aptos"  # decision brief: "Aptos in documents, Manrope in the app" (Q-24 resolved 2026-12-21)
 
 EVIDENCE = [
     "docs/project/evidence/local-run-2026-12-13-publish.md",
@@ -47,6 +48,12 @@ EVIDENCE = [
     "docs/project/evidence/phase-c3-measurement-2026-12-17.md",
     "docs/project/evidence/load-benchmark-2026-12-20.md",
     "docs/project/evidence/release-2026-12-21.md",
+    "docs/project/evidence/follow-up-2026-12-21.md",
+    "docs/project/evidence/phase-f-2026-12-21.md",
+    "docs/project/evidence/oracle-decision-request.md",
+    "docs/project/evidence/role-matrix-approval.md",
+    "docs/project/evidence/i18n-review/summary.md",
+    "docs/project/evidence/i18n-review/formats.md",
 ]
 
 DOCUMENTS = [
@@ -63,7 +70,7 @@ DOCUMENTS = [
                       "0001-source-precedence-and-evidence.md", "0002-plain-adonet-data-layer.md",
                       "0003-generated-schema-from-one-model.md", "0004-database-identities.md",
                       "0005-partitioning-and-retention.md", "0006-utc-storage-local-business-day.md",
-                      "0007-api-documentation-scalar.md", "0008-in-house-mediator.md"]],
+                      "0007-api-documentation-scalar.md", "0008-in-house-mediator.md", "0009-layer-boundaries.md"]],
                   "docs/database/erd.md", "docs/database/data-dictionary.md"],
          summary="C4 levels 1-4, sequences, deployment, ADRs, ERD and data dictionary"),
     dict(file="ADV-MDMS-Technical-Documentation.docx", ref="ADV-MDMS-TEC-001",
@@ -74,8 +81,8 @@ DOCUMENTS = [
     dict(file="ADV-MDMS-Installation-and-Operations-Guide.docx", ref="ADV-MDMS-INS-001",
          title="Installation and Operations Guide",
          sources=["docs/deployment/README.md", "docs/deployment/startup-guide.md",
-                  "docs/deployment/windows-server-iis.md", "docs/architecture/deployment.md"],
-         summary="Deployment guides, startup guide, Windows Server and IIS"),
+                  "docs/deployment/windows-server-iis.md", "docs/deployment/identity-providers.md", "docs/architecture/deployment.md"],
+         summary="Deployment guides, startup guide, Windows Server and IIS, identity providers"),
     dict(file="ADV-MDMS-HES-Simulator-Guide.docx", ref="ADV-MDMS-SIM-001",
          title="HES Simulator Guide",
          sources=["hes-simulator/README.md", "docs/project/evidence/m2-simulator.md"],
@@ -83,7 +90,7 @@ DOCUMENTS = [
     dict(file="ADV-MDMS-User-Guide.docx", ref="ADV-MDMS-USR-001", title="User Guide",
          sources=["docs/user-guide.md"], summary="User guide"),
     dict(file="ADV-MDMS-Test-Plan-and-Report.docx", ref="ADV-MDMS-TST-001", title="Test Plan and Report",
-         sources=["docs/project/test-plan.md", *EVIDENCE], summary="Test plan and recorded evidence"),
+         sources=["docs/project/test-plan.md", "docs/project/milestone-exit-criteria.md", *EVIDENCE], summary="Test plan and recorded evidence"),
 ]
 
 NUMBER_PREFIX = re.compile(r"^(?:§\s*)?\d+(?:\.\d+)*\.?\s+(?=\S)")
@@ -92,6 +99,47 @@ LIST_ITEM = re.compile(r"^(\s*)([-*+]|\d+\.)\s+(.*)$")
 
 
 # ---------------------------------------------------------------- template handling
+
+def apply_document_font(document, font: str) -> int:
+    """Set every text font of the template to `font` (decision 30 brief: "Aptos in documents").
+
+    Changes the theme's major and minor Latin fonts, the style and default fonts, and any direct run fonts in the
+    body, headers and footers. Code runs (Consolas) are left as they are. Layout, colours and sizes are unchanged.
+    Returns the number of rFonts elements changed.
+    """
+    attrs = ("ascii", "hAnsi", "cs", "eastAsia")
+    theme_attrs = ("asciiTheme", "hAnsiTheme", "cstheme", "eastAsiaTheme")
+    changed = 0
+    elements = [document.styles.element, document.element]
+    for section in document.sections:
+        for part in (section.header, section.footer, section.first_page_header, section.first_page_footer,
+                     section.even_page_header, section.even_page_footer):
+            if not part.is_linked_to_previous:
+                elements.append(part._element)
+    for root in elements:
+        for rf in root.iter(qn("w:rFonts")):
+            if rf.get(qn("w:ascii")) == "Consolas":
+                continue
+            for a in theme_attrs:
+                rf.attrib.pop(qn(f"w:{a}"), None)
+            for a in attrs:
+                rf.set(qn(f"w:{a}"), font)
+            changed += 1
+    # Numbered-list labels: text fonts follow the document font; bullet glyph fonts (Symbol, Wingdings,
+    # Courier New "o") stay, because the bullet characters are defined in those fonts.
+    for rf in document.part.numbering_part.element.iter(qn("w:rFonts")):
+        if rf.get(qn("w:ascii")) not in (None, "Symbol", "Wingdings", "Courier New"):
+            for a in attrs:
+                rf.set(qn(f"w:{a}"), font)
+            changed += 1
+    for rel in document.part.rels.values():
+        if rel.reltype.endswith("/theme"):
+            theme = rel.target_part
+            xml = theme.blob.decode("utf-8")
+            xml = re.sub(r'(<a:(?:major|minor)Font>\s*<a:latin typeface=")[^"]*(")', rf"\g<1>{font}\g<2>", xml)
+            theme._blob = xml.encode("utf-8")
+    return changed
+
 
 class TemplateDoc:
     def __init__(self, template: Path):
@@ -109,6 +157,7 @@ class TemplateDoc:
         self.toc_entries: list[tuple[int, str, str]] = []
         self.counters = [0, 0, 0, 0]
         self.bookmark = 0
+        apply_document_font(self.doc, DOCUMENT_FONT)
         self.page_break()
 
     # ---- element creation, always placed before the document-control section
@@ -218,8 +267,8 @@ class TemplateDoc:
                 t.text = meta["title"]
             elif t.text and t.text.strip() == "Aug-2026":
                 t.text = date.strftime("%b-%Y")
-        subtitle = Paragraph(list(body.iterchildren())[0], self.doc)
-        subtitle.add_run("Advansys MDMS - Meter Data Management System")
+        # The template's cover has only the logo at the top. Text added to the first paragraph is drawn over the
+        # logo, so the cover keeps the template layout and the product name stays in the document information table.
 
         footer_code = f"{meta['ref']} V{VERSION} {date.strftime('%b %Y')}"
         for section in self.doc.sections:
@@ -257,7 +306,29 @@ class TemplateDoc:
             settings.append(upd)
 
         Paragraph(self.control_heading, self.doc).paragraph_format.page_break_before = True
+        self._trim_trailing_empty_paragraphs()
         self._rebuild_toc()
+
+    def _trim_trailing_empty_paragraphs(self):
+        """Removes the empty paragraphs after the last document-control table.
+
+        The template ends with several empty paragraphs after its last table, and one of them holds a drawing.
+        When the document-control section fills its page, the empty paragraphs move to a further, blank page.
+        Empty paragraphs without a drawing are removed; the paragraph with the drawing stays.
+        """
+        body = self.doc.element.body
+        children = list(body.iterchildren())
+        tables = [i for i, e in enumerate(children) if e.tag == qn("w:tbl")]
+        if not tables:
+            return
+        for e in children[tables[-1] + 1:]:
+            if e.tag != qn("w:p"):
+                continue
+            text = "".join(t.text or "" for t in e.iter(qn("w:t"))).strip()
+            has_drawing = any(True for _ in e.iter(qn("w:drawing"))) or any(True for _ in e.iter(qn("w:pict")))
+            has_section = any(True for _ in e.iter(qn("w:sectPr")))
+            if not text and not has_drawing and not has_section:
+                body.remove(e)
 
     def _rebuild_toc(self):
         content = self.toc.find(qn("w:sdtContent"))

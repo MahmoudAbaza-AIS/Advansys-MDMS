@@ -22,21 +22,21 @@ flowchart TB
 
     subgraph host["Docker host"]
         subgraph net["Compose network, project advansys-mdms"]
-            fe["frontend<br/>nginx:1.28-alpine<br/>static Vue build<br/>container port 8080<br/>host 127.0.0.1:8088"]
-            api["api<br/>advansys-mdms/api<br/>ASP.NET Core, .NET 10<br/>container port 8080<br/>host 127.0.0.1:5237"]
-            worker["worker<br/>advansys-mdms/worker<br/>container port 8080<br/>host 127.0.0.1:5238"]
-            db[("db: mdms-db<br/>postgres:16-alpine<br/>schemas hes and mdm<br/>host port 55432")]
+            fe["frontend: MDMS-Web-App<br/>nginx:1.28-alpine<br/>static Vue build<br/>container port 8080<br/>host 127.0.0.1:8088"]
+            api["api: MDMS-API<br/>advansys-mdms/api<br/>ASP.NET Core, .NET 10<br/>container port 8080<br/>host 127.0.0.1:5237"]
+            worker["worker: MDMS-Worker<br/>advansys-mdms/worker<br/>container port 8080<br/>host 127.0.0.1:5238"]
+            db[("db: MDMS-Database<br/>postgres:16-alpine<br/>schemas hes and mdm<br/>host port 55432")]
             init["db-init<br/>advansys-mdms/dbtool<br/>runs once"]
             boot["admin-bootstrap<br/>API image, runs once<br/>only when MDMS_BOOTSTRAP_ADMIN=true"]
 
             subgraph demo["Profile demo"]
-                sim["hessim<br/>HES simulator + control page<br/>host 127.0.0.1:5080"]
-                mock["mockbilling<br/>host 127.0.0.1:5183"]
+                sim["hessim: MDMS-HES-Simulator<br/>HES simulator + control page<br/>host 127.0.0.1:5080"]
+                mock["mockbilling: MDMS-Mock-Billing<br/>host 127.0.0.1:5183"]
                 seed["demo-seed<br/>runs once<br/>only when MDMS_SEED_DEMO=true"]
             end
 
             subgraph oidc["Profile oidc, local testing"]
-                kc["keycloak<br/>quay.io/keycloak/keycloak:26.4<br/>host 127.0.0.1:8180"]
+                kc["keycloak: MDMS-Keycloak<br/>quay.io/keycloak/keycloak:26.4<br/>host 127.0.0.1:8180"]
                 kcinit["keycloak-init<br/>runs once"]
             end
         end

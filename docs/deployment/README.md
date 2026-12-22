@@ -6,12 +6,21 @@ Index of the deployment documentation for Advansys MDMS in this build.
 |---|---|
 | [Startup guide](startup-guide.md) | Prerequisites, `deploy/.env`, starting with Docker Compose, database initialisation, local processes, administrator and demo users, health checks, build and test, release archive |
 | [Windows Server and IIS deployment](windows-server-iis.md) | Publishing, database identities, API on IIS, Vue web application, Windows services, health checks, time-zone data (Q-10), upgrade notes |
+| [Identity providers](identity-providers.md) | OIDC settings and a test script for Keycloak, Microsoft Entra ID and AD FS (MDMS-22) |
 | [Deployment diagram](../architecture/deployment.md) | Diagrams of the Compose stack and the Windows Server/IIS deployment |
 | [Configuration reference](../technical/configuration-reference.md) | Every setting: name, type, default, required conditions, precedence, secret handling and example (MDMS-31) |
 | [Technology inventory](../technical/technology-inventory.md) | Packages, versions, licences, images, fonts and tools (MDMS-32) |
 | [Sizing model](../technical/sizing-model.md) | Design estimates for 1,000,000+ meters and measured benchmark results (MDMS-12) |
 | [Local run and publish pack](../ADV-MDMS-Local-Run-and-Publish-Pack.md) | Earlier local-run record and publishing checklist |
 | [Release evidence, 2026-12-21](../project/evidence/release-2026-12-21.md) | Results of the Compose stack, browser tests, OIDC, Windows publish and release archive checks |
+
+## Clean-state smoke test
+
+`deploy/scripts/compose-smoke.sh <env-file> [project] [override ...]` builds every image from its Dockerfile, starts the
+`demo` profile, waits for the demo seed, checks every health endpoint and the seeded rows, then runs `docker compose
+down -v` for that project only. CI runs it in the job `compose-stack` on a fresh runner (`MDMS_SEED_DEMO=true`,
+`MDMS_BOOTSTRAP_ADMIN=true`). With `NO_BUILD=1` it starts images that already exist (for example from the offline
+build below) and never pulls; `KEEP_STACK=1` leaves the stack running for inspection.
 
 ## Building the Compose images without registry access
 

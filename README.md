@@ -10,6 +10,8 @@ housekeeping, archive), the HES simulator with its Vue control page, mock billin
 the database, API, worker and frontend, with the HES simulator and mock billing in the `demo` profile and Keycloak
 in the `oidc` profile. GitHub Actions workflows, the release packaging scripts and Word documents on the Advansys template are in the
 repository.
+Against the 32 architecture decisions: 17 met, 15 partly met. The GitHub Actions run on commit `9b5d0ac` failed in
+two jobs, and later changes are uncommitted.
 See [docs/project/status.md](docs/project/status.md), [gap matrix](docs/project/gap-matrix.md),
 [UI parity matrix](docs/frontend/ui-parity-matrix.md) and [deployment guides](docs/deployment/README.md).
 Startup with the full stack: [docs/deployment/startup-guide.md](docs/deployment/startup-guide.md).
@@ -46,7 +48,7 @@ transaction, creates the three runtime logins from `deploy/.env`, creates partit
 ```bash
 cd frontend
 npm install
-npm run dev          # mock API; http://localhost:5173 — demo users ops/dqa/bil/int/aud/adm, password Password1!
+npm run dev          # mock API; http://localhost:5173 — demo users ops/dqa/bil/int/aud/adm, password Aa1b92343cbf7ec464899c70d3ef2842270Zx9
 npm run dev:api      # real API mode; proxies to the .NET host on http://localhost:5237
 ```
 See [frontend/README.md](frontend/README.md). The Compose frontend serves the real API build at http://localhost:8088.

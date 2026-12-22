@@ -1,16 +1,21 @@
 # Status
 
-Last updated: 2026-12-21 (release preparation). Revision `4bb4c4b` plus uncommitted work.
+Last updated: 2026-12-21 (Phase F: closing the partly-met decisions; earlier the same day: follow-up check). Revision `9b5d0ac` plus uncommitted
+changes: the archive test correction, the commissioning integration test, the chart axis fix, the Word template
+`AIS Template (1).docx` and documentation updates.
 
 Every host exists and passes its automated tests. The frontend module screens call the real API, including usage,
 billing delivery, interfaces, reports, users, roles, audit and settings. The full Docker Compose stack ran with the
 API, worker, frontend, HES simulator, mock billing and Keycloak. The release archive, Windows deployment guide,
 GitHub Actions workflows, configuration reference and the Word deliverables on the Advansys template exist. The publish
 document for Mahmoud Abbas is [ADV-MDMS-Local-Run-and-Publish-Pack.md](../ADV-MDMS-Local-Run-and-Publish-Pack.md)
-(Word: `docs/word/ADV-MDMS-Local-Run-and-Publish-Pack.docx`). Decisions: 14 MET, 18 PARTIAL, 0 NOT MET.
+(Word: `docs/word/ADV-MDMS-Local-Run-and-Publish-Pack.docx`). Decisions: 17 MET, 15 PARTIAL, 0 NOT MET.
 
-Evidence: [release-2026-12-21.md](evidence/release-2026-12-21.md). Scoring: [gap-matrix.md](gap-matrix.md) and the
-[UI parity matrix](../frontend/ui-parity-matrix.md).
+Evidence: [release-2026-12-21.md](evidence/release-2026-12-21.md) and
+[follow-up-2026-12-21.md](evidence/follow-up-2026-12-21.md). Scoring: [gap-matrix.md](gap-matrix.md) and the
+[UI parity matrix](../frontend/ui-parity-matrix.md). Milestone criteria: [milestone-exit-criteria.md](milestone-exit-criteria.md).
+Phase F (closing the 15 partly-met decisions) started 2026-12-21: [phase-f-2026-12-21.md](evidence/phase-f-2026-12-21.md).
+Phase 0 reconciled the score sources: MDMS-29 is PARTIAL in all of them.
 
 ## Release checklist (2026-12-21)
 
@@ -18,12 +23,12 @@ Evidence: [release-2026-12-21.md](evidence/release-2026-12-21.md). Scoring: [gap
 
 | Item | Result | Evidence |
 |---|---|---|
-| Versioned delivery ZIP with manifest, checksums and clean-extract test | **PASS** for `artifacts/release-final/Advansys-MDMS-0.1.0-4bb4c4b90e65.zip`, built from the uncommitted working tree; SHA-256 in the `.sha256` sidecar beside the archive; 483 files | [release evidence §9](evidence/release-2026-12-21.md#9-release-archive) |
+| Versioned delivery ZIP with manifest, checksums and clean-extract test | **PASS** for `artifacts/release-followup/Advansys-MDMS-0.1.0-9b5d0ac1abec.zip`: 490 files including the template and seven Word documents; clean-extract verification with build and Docker tests passed; the extracted copy started with Docker Compose and was used in the browser. Manifest records `workingTreeDirty: true` | [follow-up evidence §9](evidence/follow-up-2026-12-21.md#9-release-archive), `artifacts/release-followup/startup-check.md` |
 | Full Docker Compose stack | **PASS** | API, worker, frontend, HES simulator and mock billing healthy on an isolated database; [release evidence §2](evidence/release-2026-12-21.md#2-full-docker-compose-stack) |
 | Windows Server / IIS guide | Guide **done**; published processes **PASS**; IIS runtime and service registration **NOT RUN** | [windows-server-iis.md](../deployment/windows-server-iis.md) |
-| GitHub Actions workflows | Workflows **done**; steps run locally **PASS**; run on GitHub **NOT RUN** | `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
+| GitHub Actions workflows | Workflows **done**. Run [50783714010](https://github.com/MahmoudAbaza-AIS/Advansys-MDMS/actions/runs/50783714010) on commit `9b5d0ac`: **FAIL** in the PostgreSQL integration tests and the Playwright mock tests; the other eight jobs **PASS**. A run of the corrected files on GitHub **NOT RUN** | [follow-up evidence §1](evidence/follow-up-2026-12-21.md#1-github-actions) |
 | Configuration reference | **done** | [configuration-reference.md](../technical/configuration-reference.md) |
-| Commit the working tree into a release candidate revision | **NOT RUN**; commits are made only when requested | `git status` shows uncommitted changes |
+| Commit the working tree into a release candidate revision | Commit `9b5d0ac` contains the earlier release work and is on `origin/main`. Changes made after it are uncommitted; commits are made only when requested | `git status` |
 
 ### High gaps
 
@@ -36,12 +41,14 @@ Evidence: [release-2026-12-21.md](evidence/release-2026-12-21.md). Scoring: [gap
 | Playwright end-to-end tests | **PASS** with installed Google Chrome: mock 3/3, real API 6/6, OIDC 1/1. Bundled Chromium download **FAIL** | [release evidence §3](evidence/release-2026-12-21.md#3-browser-end-to-end-tests) |
 | Archive / retention job | **PASS**: worker loop `archive`; integration tests cover disabled policies, verified archive and failed archive. Dropping off by default | [release evidence §5](evidence/release-2026-12-21.md#5-archive-and-retention) |
 | 1,000,000-meter sizing model and load benchmark | Sizing model **done**; benchmark with 2,000 meters **PASS**; 1,000,000-meter load test **NOT RUN** | [sizing-model.md](../technical/sizing-model.md), [load-benchmark-2026-12-20.md](evidence/load-benchmark-2026-12-20.md) |
-| Word deliverables | Seven documents **done** on the Advansys template `AIS Template (1).docx` (Q-02 resolved), generated by `tools/docs/build_word.py`; layout in Microsoft Word **NOT RUN** | `docs/word/` |
+| Word deliverables | Seven documents **done** on the Advansys template `AIS Template (1).docx` (Q-02 resolved), generated by `tools/docs/build_word.py`. Microsoft Word updated the contents and exported all seven to PDF, with page numbers on every contents entry and no blank pages: **PASS**. Saving the updated contents into the `.docx` files: **NOT RUN** | [follow-up evidence §7](evidence/follow-up-2026-12-21.md#7-word-deliverables-mdms-30) |
 | C4 levels 3–4, sequence diagrams, user and deployment guides | **done** | `docs/architecture/c4-components.md`, `c4-code.md`, `sequence-diagrams.md`, `docs/user-guide.md`, `docs/deployment/` |
 | Technology inventory | **done**, refreshed 2026-12-21 | [technology-inventory.md](../technical/technology-inventory.md) |
 | Oracle runtime | **BLOCKED** by the open-source-only policy, pending Q-09 | [data-providers.md](evidence/data-providers.md) |
 | ODBC tests | **PASS**, 6/6 against PostgreSQL 16.16 through psqlODBC; ODBC against SQL Server **NOT RUN** | [data-providers.md](evidence/data-providers.md) |
-| SQL Server application integration | **PASS**, 25/25 with `MDMS_IT_PROVIDER=SqlServer` | [release evidence §1](evidence/release-2026-12-21.md#1-automated-checks) |
+| SQL Server application integration | **PASS**, 26/26 with `MDMS_IT_PROVIDER=SqlServer`, including the commissioning test | [follow-up evidence §2](evidence/follow-up-2026-12-21.md#2-automated-checks-on-the-current-working-tree) |
+| HES commissioning | **PASS**: integration test on PostgreSQL and SQL Server, and scenario `commission-5` run from the control page in Chrome, which created five meters in stock with source `HES` | [follow-up evidence §3–4](evidence/follow-up-2026-12-21.md#3-commissioning-feed-mdms-18-mdms-26-f-17) |
+| No-auth demo mode | **PASS**: demo requests succeed without credentials; startup is refused without the explicit allowance and in Production | [follow-up evidence §6](evidence/follow-up-2026-12-21.md#6-explicit-no-auth-demo-mode-mdms-22) |
 | OIDC against Keycloak | **PASS**: authorization code with PKCE in the browser, API accepted the token. Entra ID and AD FS **NOT RUN** | [release evidence §4](evidence/release-2026-12-21.md#4-oidc-with-keycloak) |
 | Admin roles UI | **done**, wired to `/admin/roles` and `/admin/permissions` | Playwright roles route |
 | Master-data UI, CSV/XLSX import and manual forms | **done**, wired to the import and master-data APIs | Playwright imports route |
@@ -66,28 +73,54 @@ Earlier evidence:
 |---|---|---|---|
 | M1 Architecture and database | **PARTIAL — nearly complete** | 55 tables (8 `hes` + 47 `mdm`), model `0.2.0-m1b`, 4 generators, `dbtool`; Database tests 37/37, `dbtool check` PASS; archive job; C4 levels 3–4; sequence diagrams | Retention periods (Q-05); Oracle runtime (Q-09) |
 | M2 HES simulator | **PARTIAL — code complete** | Service + API + CLI + 10 defect types + events + back-fill + commissioning + commands + manual inject / compose (Q-17); tests 50/50; Compose demo seed with 2,000 meters | — |
-| M3 Backend, worker, integrations | **PARTIAL — code complete** | Worker loops including archive; Integration 25/25 on PostgreSQL and 25/25 on SQL Server; Domain 83/83; ODBC 6/6; Keycloak OIDC in the browser; load benchmark with 2,000 meters | Upgrade path for existing databases (Q-21); 1,000,000-meter load test |
+| M3 Backend, worker, integrations | **PARTIAL — code complete** | Worker loops including archive; Integration 26/26 on PostgreSQL and 26/26 on SQL Server; Domain 83/83; ODBC 6/6; Keycloak OIDC in the browser; load benchmark with 2,000 meters | Upgrade path for existing databases (Q-21); 1,000,000-meter load test |
 | M4 Frontend | **PARTIAL** | Module screens on the real API; Vitest 199/199; Playwright mock 3/3, real API 6/6, OIDC 1/1 in installed Chrome | Native language review; bundled Playwright Chromium unavailable on this machine |
-| M5 Deployment, docs, packaging | **PARTIAL** | Full Compose stack; IIS guide; GitHub Actions workflows; configuration reference; Word set on the Advansys template; release ZIP verified from a clean extraction | Commit of the release candidate; GitHub Actions run on GitHub; IIS runtime; Word template (Q-02) |
+| M5 Deployment, docs, packaging | **PARTIAL** | Full Compose stack; IIS guide; GitHub Actions workflows; configuration reference; Word set on the Advansys template; release ZIP verified from a clean extraction | Commit of the changes after `9b5d0ac`; GitHub Actions run failed on `9b5d0ac`; IIS runtime; Word contents saved with page numbers |
 
 ## Known gaps (2026-12-21)
 
-- The working tree has uncommitted changes, so no release candidate commit exists yet.
-- GitHub Actions has not run on GitHub.
+- The changes made after commit `9b5d0ac` and the template `AIS Template (1).docx` are uncommitted.
+- GitHub Actions run 50783714010 on commit `9b5d0ac` failed in the PostgreSQL integration tests and the Playwright mock tests.
 - IIS hosting and Windows service registration have not run on Windows Server.
 - Native language review of the non-English translations is pending.
 - Oracle runtime is blocked by the open-source-only policy (Q-09).
 - Entra ID and AD FS have not been tested.
-- The Word set has not been opened in Microsoft Word since it moved to the template; the template's Helvetica Neue fonts
-  are not installed on Windows (the brief names Aptos).
-- The release ZIP predates the Word set on the template and must be rebuilt.
+- Microsoft Word exported all seven documents with contents page numbers. The generated `.docx` files
+  store contents entries without page numbers until Word updates the field. The documents use Aptos, as the brief
+  requires (Q-24 resolved 2026-12-21); Aptos is not installed on this machine.
+- The earlier release ZIPs belong to revision `4bb4c4b`.
+
+## Phase F (2026-12-21, later the same day)
+
+Both GitHub Actions failures were reproduced with the CI images and fixed with regression guards. The causes were the
+ignored Vite mode files, an order-dependent archive test, and test connections without pooling. Every .NET CI step
+now fails on unexpected skips. Other changes:
+- Layer boundaries: ADR-0009; the API holds no data-access code; the simulator's provider is selectable; architecture
+  test.
+- Licence gate, SBOM and inventory now state the SqlClient SNI licence (proprietary, Q-25).
+- OIDC is configurable for Entra ID and AD FS.
+- Role-matrix drift test and approval sheet.
+- Locale review packet.
+- Logging fixes.
+- CI job that builds the Compose stack from the Dockerfiles.
+- Staged load benchmark with usage and dashboard timing.
+
+No verdict changed: 17 MET, 15 PARTIAL. Each remaining gap is blocked on an owner decision, external access or the
+owner's push. Evidence: [phase-f-2026-12-21.md](evidence/phase-f-2026-12-21.md).
 
 ## Next actions
 
-1. Commit the working tree as the release candidate when requested, then rebuild the release ZIP from that commit.
-2. Push the release candidate when approved, and record the GitHub Actions run.
-3. Verify IIS hosting and Windows services on a Windows Server machine.
-4. Obtain owner decisions for Q-01, Q-04, Q-05, Q-06, Q-07, Q-09 and Q-21, and native language review.
+1. Owner: review the working tree, commit and push (no push from this session). Then check the new GitHub Actions
+   run, including the new `compose-stack` job, and rebuild the release ZIP from the commit
+   (`deploy/scripts/package-release.ps1`, then `verify-release.ps1 -BuildAndTest`).
+2. Owner: run `tools/docs/update-word-fields.ps1` in an interactive Word session, after `tools/docs/build_word.py`.
+3. Owner decisions:
+   - ADR-0009 (a);
+   - Q-04, Q-09, Q-25;
+   - load target N and H;
+   - native reviewers;
+   - test access for Entra ID, AD FS and a Windows Server IIS host;
+   - Q-01, Q-05, Q-06, Q-07, Q-21.
 
 ---
 

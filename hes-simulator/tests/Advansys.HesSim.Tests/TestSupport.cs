@@ -29,6 +29,7 @@ public static class Sim
         o.Fleet.FirstElectricityNumber = firstE;
         o.Fleet.FirstWaterNumber = firstW;
         o.Database.ConnectionString = connection;
+        o.Database.Provider = HesDbFixture.Provider;
         return o;
     }
 

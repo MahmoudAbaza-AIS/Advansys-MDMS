@@ -1,0 +1,26 @@
+{
+  "_about": "Packages whose licence is not an SPDX expression (nuspec <license type=\"file\"> or a licence URL). check-licenses.ps1 fails on any such package missing here; new-sbom.ps1 copies the licence name into the SBOM. A verdict of openSource=false is reported as an open owner decision, never as a pass of decision 4.",
+  "packages": {
+    "Microsoft.Data.SqlClient.SNI.runtime": {
+      "versions": ["7.1.2"],
+      "licenseName": "Microsoft Software License Terms - MICROSOFT.DATA.SQLCLIENT.SNI LIBRARY",
+      "licenseRef": "LicenseRef-Microsoft-SqlClient-SNI",
+      "openSource": false,
+      "status": "OWNER DECISION PENDING (decision 4): proprietary Microsoft licence with distribution rights; nuspec requireLicenseAcceptance=true; no SPDX identifier.",
+      "reviewed": "2026-12-21",
+      "evidence": {
+        "nuspec": "~/.nuget/packages/microsoft.data.sqlclient.sni.runtime/7.1.2/microsoft.data.sqlclient.sni.runtime.nuspec: <license type=\"file\">LICENSE.txt</license>, <requireLicenseAcceptance>true</requireLicenseAcceptance>",
+        "licenseFile": "~/.nuget/packages/microsoft.data.sqlclient.sni.runtime/7.1.2/LICENSE.txt",
+        "licenseFileSha256": "9335e8bad875dd7be4eebd55d2335eb6433d1cea61aadb3817af7807bef8932a",
+        "nupkgSha256": "f404359086e6e1e172fe6ddebca67332e1dc18b86017b4a881207583d660e7e3"
+      },
+      "nativeFiles": {
+        "runtimes/win-x64/native/Microsoft.Data.SqlClient.SNI.dll": "148451836c0d3d5b2076c095140fc770062b93e0969c840c33446fff6e528de1",
+        "runtimes/win-x86/native/Microsoft.Data.SqlClient.SNI.dll": "6f9bd7d9d31d6c05c4406f6388bc02a294a478223f235c0a1533ae13210502ae",
+        "runtimes/win-arm64/native/Microsoft.Data.SqlClient.SNI.dll": "fc89fcf2a619e5386e2eec9e09746803bde07afeceb43e62f0f0cf289854c3e8"
+      },
+      "usedBy": "Microsoft.Data.SqlClient 7.1.2 (MIT) on Windows only; Linux and the Docker images use the managed networking layer and do not load these files.",
+      "pulledInBy": "Advansys.Data.SqlServer -> Microsoft.Data.SqlClient"
+    }
+  }
+}

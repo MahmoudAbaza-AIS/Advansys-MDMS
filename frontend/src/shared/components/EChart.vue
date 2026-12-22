@@ -57,20 +57,41 @@ const ariaLabel = computed(() => (unit.value && !props.label.includes(`(${unit.v
 
 const themed = computed<EChartsOption>(() => {
   const series = seriesList.value.map((s, i) => ({ ...s, name: s.name ?? (seriesList.value.length === 1 ? props.label : `${props.label} ${i + 1}`) }));
-  const y = yAxis.value;
   return {
     textStyle: { fontFamily: token('--font'), color: token('--mut') },
-    grid: { left: 48, right: 12, top: 36, bottom: 28, containLabel: true },
+    grid: { left: 48, right: Array.isArray(props.option.yAxis) && props.option.yAxis.length > 1 ? 48 : 12, top: 36, bottom: 28, containLabel: true },
     tooltip: { trigger: 'axis', backgroundColor: token('--card'), borderColor: token('--line'), textStyle: { color: token('--ink') } },
     legend: { show: true, top: 0, type: 'scroll', textStyle: { color: token('--ink') } },
     ...props.option,
     // The unit sits beside the value axis, vertically centred, so it stays clear of the legend along the top.
-    ...(y && y.type !== 'category' && unit.value
-      ? { yAxis: { nameLocation: 'middle', nameGap: 40, nameRotate: 90, ...y, name: unit.value } }
-      : {}),
+    // An axis that names its own unit keeps that name, and every axis of a multi-axis chart is kept.
+    ...valueAxes(props.option.yAxis as AxisOption | AxisOption[] | undefined, unit.value),
     series: series as EChartsOption['series'],
   } as EChartsOption;
 });
+
+type AxisOption = Axis & { nameLocation?: string; nameGap?: number; nameRotate?: number; position?: string };
+
+/** Places each value-axis unit beside its axis. Returns no override when there is no value axis with a unit. */
+function valueAxes(axis: AxisOption | AxisOption[] | undefined, fallbackUnit: string): { yAxis?: AxisOption | AxisOption[] } {
+  if (!axis) return {};
+  const list = Array.isArray(axis) ? axis : [axis];
+  if (!list.some((a) => a.type !== 'category' && (a.name || (list.length === 1 && fallbackUnit)))) return {};
+  const placed = list.map((a, i) => {
+    if (a.type === 'category') return a;
+    const name = a.name || (list.length === 1 ? fallbackUnit : '');
+    if (!name) return a;
+    const right = a.position === 'right' || (a.position === undefined && i > 0);
+    return {
+      nameLocation: 'middle',
+      nameGap: right ? 48 : 40,
+      nameRotate: right ? -90 : 90,
+      ...a,
+      name,
+    };
+  });
+  return { yAxis: Array.isArray(axis) ? placed : placed[0] };
+}
 
 function valueOf(v: unknown): string | number | null {
   if (v === null || v === undefined) return null;

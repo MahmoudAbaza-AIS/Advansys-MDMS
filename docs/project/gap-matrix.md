@@ -1,47 +1,82 @@
 # Gap matrix — 32 architecture decisions
 
+## Phase F, 2026-12-21 (later the same day)
+
+Evidence: [evidence/phase-f-2026-12-21.md](evidence/phase-f-2026-12-21.md). Working tree, uncommitted (owner
+instruction: the owner reviews and pushes; no push or commit from this session). This section updates the rows below
+for the 15 partly-met decisions. **No verdict changed**: every remaining gap needs an owner decision, external access
+or the owner's push.
+
+| # | What Phase F did | Verdict | Blocked on |
+|---|---|---|---|
+| 1 | Nothing new can be packaged honestly: a clean archive needs a committed tree | PARTIAL | Owner commit (then `package-release.ps1` and `verify-release.ps1 -BuildAndTest`) |
+| 3 | Milestone criteria confirmed by the owner (Q-23); rows updated in [milestone-exit-criteria.md](milestone-exit-criteria.md) | PARTIAL | Decisions below |
+| 4 | SNI licence read from the nuspec and `LICENSE.txt`: proprietary Microsoft terms. Licence gate now fails on unreviewed non-SPDX licences; SBOM carries the licence and native file hashes | PARTIAL | Q-25 (SNI), Q-09 (Oracle) |
+| 6 | ADR-0009; API holds no data-access code (readiness and user lookups in Infrastructure); simulator provider selectable (PostgreSQL and SQL Server tests pass); architecture test 17/17 with a mutation check | PARTIAL | ADR-0009 item (a): owner accepts handler SQL through `DbSession`, or orders the refactor |
+| 7, 13, 16 | Decision request with options A, B, C; Oracle checks listed as SQL-text only | PARTIAL (BLOCKED) | Q-09 |
+| 12 | Target form defined (N, H owner decisions); staged benchmark with usage and dashboard timing; usage loop found to process each request in one transaction, single-threaded | PARTIAL | N and H; hardware for a 1,000,000-meter run |
+| 21 | Review packet (glossary, per-locale CSVs, formats); 0 missing keys; 2 French values for the reviewer | PARTIAL | Reviewers and deadline |
+| 22 | OIDC claims, issuers and audiences configurable; Entra ID and AD FS settings and test script; claim tests 11/11 | PARTIAL | Entra ID test tenant; AD FS test farm |
+| 23 | Drift test (model = code = database, 28 codes, PROPOSED grants); approval sheet; browser CRUD + audit spec | PARTIAL | Q-04 approval |
+| 27 | CI job builds the stack from the Dockerfiles and checks health, seed and `down -v`; service script generator fixed | PARTIAL | Owner push (CI run); Windows Server host with IIS; elevated session for service registration |
+| 28 | Both CI failures reproduced and root-caused (ignored Vite mode files; order-dependent archive test; unpooled test connections); skip gate on every .NET test step | PARTIAL | Owner push and a green run |
+| 29 | OpenTelemetry out of scope (Q-22). Logging re-checked and fixed: refusals at Information instead of Error, simulator JSON logs; health on all hosts | PARTIAL | Green Playwright mock job on GitHub (owner push) |
+| 30 | Word automation on this machine cannot save (read-only opens, `SaveAs2` "Command failed"); interactive script provided; generator mapping includes the new documents | PARTIAL | Owner runs `tools/docs/update-word-fields.ps1` in Word. Q-24 font resolved (Aptos), 2026-12-21 |
+
 ## Update 2026-12-21
 
-Evidence: [evidence/release-2026-12-21.md](evidence/release-2026-12-21.md). Revision `4bb4c4b` plus uncommitted changes.
+Evidence: [evidence/release-2026-12-21.md](evidence/release-2026-12-21.md) and
+[evidence/follow-up-2026-12-21.md](evidence/follow-up-2026-12-21.md). Revision `9b5d0ac` plus uncommitted changes.
 The matrix below this section is the 2026-12-16 record. This section replaces its verdicts for the decisions listed.
 
 | # | Part | Verdict 2026-12-21 | Evidence | Remaining |
 |---|---|---|---|---|
-| 1 | Versioned ZIP + manifest + checksums | PARTIAL | `deploy/scripts/package-release.ps1` and `verify-release.ps1`; clean-extract verification ended with `PASS: release archive verified` | Archive records `workingTreeDirty: true` until the release candidate is committed |
-| 3 | M1 Architecture + DB | MET | Archive job with verified-before-drop tests; C4 levels 3–4 and sequence diagrams | Retention periods Q-05 |
+| 1 | Versioned ZIP + manifest + checksums | PARTIAL | `deploy/scripts/package-release.ps1` and `verify-release.ps1`; clean-extract verification; see [follow-up evidence §9](evidence/follow-up-2026-12-21.md#9-release-archive) | Archive records `workingTreeDirty: true` while changes after `9b5d0ac` are uncommitted |
+| 3 | M1 Architecture + DB | PARTIAL | Archive job with verified-before-drop tests; C4 levels 3–4 and sequence diagrams. Corrected 2026-12-21 from MET to match [milestone-exit-criteria.md](milestone-exit-criteria.md) and status.md: M1 includes the Oracle parts of decisions 7, 13 and 16 | Oracle runtime (Q-09); matrix approval (Q-04); retention periods Q-05 |
 | 3 | M4 Frontend | PARTIAL | 23 navigation routes on the real API, Playwright real API 6/6 | Native language review |
-| 3 | M5 Deployment / docs / packaging | PARTIAL | Full Compose stack healthy; IIS guide; GitHub Actions workflows; draft Word set; release ZIP | GitHub run, IIS runtime, Word template Q-02, release candidate commit |
+| 3 | M5 Deployment / docs / packaging | PARTIAL | Full Compose stack healthy; IIS guide; GitHub Actions workflows; Word set on the Advansys template; release ZIP | GitHub run failed on `9b5d0ac`; IIS runtime; commit of later changes |
 | 4 | Every dependency free/OSS, inventoried | PARTIAL | Licence check PASS; CycloneDX SBOM for .NET, frontend and control UI; refreshed technology inventory | SqlClient SNI licence flag; Oracle Q-09 |
 | 6 | CQRS + in-house mediator | MET | `MediatorTests` in Domain tests, 83/83 | — |
-| 7 | SQL Server provider | MET | Database tests 13/13; application integration 25/25 with `MDMS_IT_PROVIDER=SqlServer` | — |
+| 7 | SQL Server provider | MET | Database tests 13/13; application integration 26/26 with `MDMS_IT_PROVIDER=SqlServer` | — |
 | 7 | Oracle provider | PARTIAL (BLOCKED by policy) | SQL text unit tests | Runtime blocked pending Q-09 |
 | 7 | ODBC provider | MET | 6/6 against PostgreSQL 16.16 through psqlODBC | ODBC against SQL Server NOT RUN; certified pair Q-13 |
 | 12 | Designed for 1,000,000+ meters | PARTIAL | [sizing-model.md](../technical/sizing-model.md); benchmark with 2,000 meters | 1,000,000-meter load test NOT RUN |
 | 13 | Date partitioning | PARTIAL | PostgreSQL and SQL Server database tests PASS | Oracle runtime |
 | 13 | Partition archiving | MET | Worker loop `archive`; tests for disabled policies, verified archive and failed archive; drop requires `ArchiveAllowDrop` | Retention periods Q-05 |
-| 16 | Provider configurable; full tests PG, smoke on others | PARTIAL | PostgreSQL and SQL Server integration 25/25 each | Oracle |
+| 16 | Provider configurable; full tests PG, smoke on others | PARTIAL | PostgreSQL and SQL Server integration 26/26 each | Oracle |
+| 17 | Vue control page | MET | Control page opened in Chrome; `commission-5` clicked on the page sent `POST /api/v1/sim/scenarios/commission-5` and wrote 5 commissioning rows ([follow-up §4](evidence/follow-up-2026-12-21.md#4-simulator-control-page-in-a-browser-mdms-17)) | — |
+| 18 | Commissioning feed | MET | Integration test on PostgreSQL and SQL Server: processed, duplicate and rejected rows; control page scenario created 5 meters in stock with source HES | — |
+| 26 | HES commissioning | MET | Same evidence as decision 18 | Path count Q-15 |
 | 20 | Apache ECharts | MET | Charts in dashboard, meter, service point, measurement, IMD, exception and usage dialogs, and reports; Playwright chart test | — |
 | 21 | Six locales, RTL ar/ur | PARTIAL | Module screens translated; Playwright checked RTL and Arabic-script text on every route in Arabic and Urdu | Native language review |
 | 22 | OIDC (Keycloak default) | MET (Keycloak) | Browser authorization code with PKCE against Keycloak 26.4.7; API accepted the token | Entra ID and AD FS NOT RUN |
+| 22 | None (demo) | MET | Demo requests without credentials returned 200; startup refused without `AllowNoAuthDemo` and in Production ([follow-up §6](evidence/follow-up-2026-12-21.md#6-explicit-no-auth-demo-mode-mdms-22)) | — |
 | 23 | Admin-editable | PARTIAL | Roles screen lists, creates, edits and deletes roles and edits permissions through the API | Matrix approval Q-04 |
 | 24 | All of the above in the UI | MET | Usage, interfaces, reports, billing delivery and administration on the real API | — |
 | 27 | Docker Compose full stack | MET | API, worker, frontend, HES simulator, mock billing healthy | — |
 | 27 | Windows Server / IIS guide | PARTIAL | Guide and service scripts; published processes answered health checks | IIS runtime and service registration NOT RUN |
-| 28 | GitHub Actions | PARTIAL | `ci.yml` and `release.yml`; steps passed locally | Run on GitHub NOT RUN |
-| 29 | Backend xUnit | MET | Domain 83/83 including usage calculator, audit hash and mediator tests; integration 25/25 | — |
-| 29 | Frontend Vitest + Playwright | MET | Vitest 199/199; Playwright mock 3/3, real API 6/6, OIDC 1/1 in installed Chrome | — |
+| 28 | GitHub Actions | PARTIAL | `ci.yml` and `release.yml`; run [50783714010](https://github.com/MahmoudAbaza-AIS/Advansys-MDMS/actions/runs/50783714010) on `9b5d0ac` **FAIL**: PostgreSQL integration tests and Playwright mock tests failed, eight other jobs passed | Passing run on GitHub for the corrected files, after commit and approved push |
+| 29 | Backend xUnit | MET | Domain 83/83 including usage calculator, audit hash and mediator tests; integration 26/26 | — |
+| 29 | Frontend Vitest + Playwright | PARTIAL | Local: Vitest 199/199; Playwright mock 3/3, real API 6/6, OIDC 1/1 in installed Chrome. GitHub run [50783714010](https://github.com/MahmoudAbaza-AIS/Advansys-MDMS/actions/runs/50783714010) on `9b5d0ac`: step `Mock end-to-end tests` **FAIL** | Green Playwright mock job on GitHub for the pushed commit |
+| 29 | Logging + health checks | PARTIAL | Not re-verified on 2026-12-21. The 2026-12-16 record stands: JSON console logging with correlation id, live/ready on API, Worker and HES simulator, mock billing live only | Re-verify on every host and record here. OpenTelemetry is not in the decision text ("logging + health checks"); whether it is in scope is an owner question |
 | 30 | Markdown / diagram sources, ADRs | MET | C4 levels 1–4, sequence diagrams, deployment diagram, user guide, deployment guides | — |
-| 30 | Word on the Advansys template | PARTIAL | Template supplied (Q-02 resolved); seven documents generated on it by `tools/docs/build_word.py`, including the publish document ADV-MDMS-PUB-001 | Check the layout in Microsoft Word |
+| 30 | Word on the Advansys template | PARTIAL | Template supplied (Q-02 resolved); seven documents generated on it by `tools/docs/build_word.py`, including the publish document ADV-MDMS-PUB-001. Microsoft Word updated the contents and exported all seven to PDF: every contents entry has a page number, no blank pages, cover matches the template | Updated contents not saved into the `.docx` files (stored entries have no page numbers; `updateFields` prompts the reader); Aptos named in the brief, template uses Helvetica Neue |
 | 31 | Configuration Reference | MET | [configuration-reference.md](../technical/configuration-reference.md) | — |
 | 32 | Technology & libraries | MET | Inventory refreshed 2026-12-21 with transitive dependencies | — |
-| 19 | Advansys Light theme + Manrope | MET | Playwright screenshot `evidence/screenshots/overview-dashboard-en.png` shows "Advansys MDMS" in the Advansys Light theme; contrast tests PASS | Cosmetic: dashboard chart legend overlaps the axis title |
+| 19 | Advansys Light theme + Manrope | MET | Playwright screenshot `evidence/screenshots/overview-dashboard-en.png` shows "Advansys MDMS" in the Advansys Light theme; contrast tests PASS | — |
+| 20 | Chart units and axes | MET | Units moved beside the axes; `evidence/screenshots/overview-dashboard-en-chart-fix.png` shows `MWh` and `m³` clear of the legends; `reports-consumption-chart.png` shows both axes of the consumption report | — |
+
+Milestone criteria for decision 3 are in [milestone-exit-criteria.md](milestone-exit-criteria.md) (created 2026-12-21).
+
+**Reconciliation 2026-12-21.** The traceability table showed MDMS-29 as MET; it is corrected there to PARTIAL to
+match this score. The decision-29 rows above were revisited on 2026-12-21 (the logging and health row had not been).
 
 **Score 2026-12-21** (whole decisions; a decision is MET only when every part is MET; parts without a row above keep their 2026-12-16 verdict):
 
 | Verdict | Decisions |
 |---|---|
-| MET | 2, 5, 8, 9, 10, 11, 14, 15, 19, 20, 24, 25, 31, 32 — **14** |
-| PARTIAL | 1, 3, 4, 6, 7, 12, 13, 16, 17, 18, 21, 22, 23, 26, 27, 28, 29, 30 — **18** |
+| MET | 2, 5, 8, 9, 10, 11, 14, 15, 17, 18, 19, 20, 24, 25, 26, 31, 32 — **17** |
+| PARTIAL | 1, 3, 4, 6, 7, 12, 13, 16, 21, 22, 23, 27, 28, 29, 30 — **15** |
 | NOT MET | — **0** |
 
 ---

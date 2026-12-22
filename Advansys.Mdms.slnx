@@ -9,6 +9,7 @@
     <Project Path="backend/src/Advansys.Mdms.Worker/Advansys.Mdms.Worker.csproj" />
   </Folder>
   <Folder Name="/backend/tests/">
+    <Project Path="backend/tests/Advansys.Mdms.Architecture.Tests/Advansys.Mdms.Architecture.Tests.csproj" />
     <Project Path="backend/tests/Advansys.Mdms.Domain.Tests/Advansys.Mdms.Domain.Tests.csproj" />
     <Project Path="backend/tests/Advansys.Mdms.Integration.Tests/Advansys.Mdms.Integration.Tests.csproj" />
   </Folder>

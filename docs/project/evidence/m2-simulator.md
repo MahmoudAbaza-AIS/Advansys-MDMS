@@ -71,5 +71,5 @@ E_AI intervals per batch on DST days in `mdms_sim`: 2026-04-24 = 92, 2026-10-29 
 |---|---|---|
 | MDMS processing of the landed data (VEE outcomes in §5/§6 "expected in the MDMS") | **NOT RUN** | MDMS worker is M3 |
 | Other providers (SQL Server, Oracle, ODBC) | **NOT RUN** | simulator implements PostgreSQL only |
-| Control page in a real browser (visual check) | **NOT RUN** | only the Vitest/jsdom smoke test and HTTP 200 for `/` |
+| Control page in a real browser (visual check) | **NOT RUN** on 2026-12-13 | only the Vitest/jsdom smoke test and HTTP 200 for `/`. On 2026-12-21 the control page was opened in Chrome and the `commission-5` scenario was run from it: **PASS**, see [follow-up-2026-12-21.md](follow-up-2026-12-21.md#4-simulator-control-page-in-a-browser-mdms-17) |
 | Load at default fleet over 14 days (guide §11) | **NOT RUN** | 2-day / 2,000-meter CLI back-fill only (334 msg/s) |

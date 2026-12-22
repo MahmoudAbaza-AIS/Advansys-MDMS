@@ -5,11 +5,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Advansys.HesSim.Tests;
 
-/// <summary>The simulator against a real PostgreSQL with the generated schema, connected as the hes login.</summary>
-[Collection(PostgreSqlGroup.Name)]
+/// <summary>The simulator against a real database (PostgreSQL, or SQL Server with MDMS_SIM_PROVIDER=SqlServer) with the generated schema, connected as the hes login.</summary>
+[Collection(HesDbGroup.Name)]
 [Trait("Category", "Integration")]
-[Trait("Provider", "PostgreSql")]
-public sealed class LandingIntegrationTests(PostgreSqlFixture db)
+public sealed class LandingIntegrationTests(HesDbFixture db)
 {
     private SimContext Context(int firstE, int firstW, int e = 40, int w = 20) => Sim.Context(Sim.Options(e, w, firstE: firstE, firstW: firstW, connection: db.HesConnection));
 
@@ -24,7 +23,7 @@ public sealed class LandingIntegrationTests(PostgreSqlFixture db)
         Assert.Equal((13 * 2 * 96 * 2) + (7 * 2 * 24), result.Intervals);
         Assert.Equal(40, result.Registers);
 
-        await using var s = await PostgreSqlFixture.OpenAsync(db.HesConnection);
+        await using var s = await HesDbFixture.OpenAsync(db.HesConnection);
         Assert.Equal("mdms_hes", await s.ScalarAsync<string>("SELECT current_user"));
         var p = new { e = "EM300%", w = "WM400%" };
         Assert.Equal(40, await s.ScalarAsync<long>("SELECT count(*) FROM hes.read_batch WHERE (meter_no LIKE @e OR meter_no LIKE @w) AND read_date BETWEEN '2026-12-01' AND '2026-12-02'", p));
@@ -52,7 +51,7 @@ public sealed class LandingIntegrationTests(PostgreSqlFixture db)
         var ctx = this.Context(310001, 410001, 2, 1);
         var result = await new BackfillService(ctx).RunAsync(new BackfillRequest(new DateOnly(2026, 10, 29), new DateOnly(2026, 10, 29), DefectPercent: 0), "test", CancellationToken.None);
         Assert.Equal(3, result.Messages);
-        await using var s = await PostgreSqlFixture.OpenAsync(db.HesConnection);
+        await using var s = await HesDbFixture.OpenAsync(db.HesConnection);
         Assert.Equal(100, await s.ScalarAsync<long>("SELECT count(*) FROM hes.interval_read i JOIN hes.read_batch b ON b.id = i.batch_id AND b.read_date = i.read_date WHERE b.meter_no = 'EM310001' AND i.channel_code = 'E_AI'"));
         Assert.Equal(25, await s.ScalarAsync<long>("SELECT count(*) FROM hes.interval_read i JOIN hes.read_batch b ON b.id = i.batch_id AND b.read_date = i.read_date WHERE b.meter_no = 'WM410001'"));
     }
@@ -65,8 +64,8 @@ public sealed class LandingIntegrationTests(PostgreSqlFixture db)
         var result = await new BackfillService(ctx).RunAsync(new BackfillRequest(new DateOnly(2026, 12, 3), new DateOnly(2026, 12, 3), DefectPercent: 100), "test", CancellationToken.None);
         Assert.Equal(60, result.Defects);
         Assert.True(result.Corrections > 0);
-        await using var s = await PostgreSqlFixture.OpenAsync(db.HesConnection);
-        Assert.Equal(result.Corrections, await s.ScalarAsync<long>("SELECT count(*) FROM hes.read_batch WHERE read_date = '2026-12-03' AND is_resend AND (meter_no LIKE 'EM32%' OR meter_no LIKE 'WM42%')"));
+        await using var s = await HesDbFixture.OpenAsync(db.HesConnection);
+        Assert.Equal(result.Corrections, await s.ScalarAsync<long>("SELECT count(*) FROM hes.read_batch WHERE read_date = '2026-12-03' AND is_resend = @t AND (meter_no LIKE 'EM32%' OR meter_no LIKE 'WM42%')", new { t = true }));
         Assert.Equal(result.Messages, ctx.State.Counters["sent"]);
     }
 
@@ -77,7 +76,7 @@ public sealed class LandingIntegrationTests(PostgreSqlFixture db)
         ctx.State.Settings = ctx.State.Settings with { CommandFailurePercent = 0 };
         await ctx.SyncFleetAsync(CancellationToken.None);
         var now = Sim.Now;
-        await using (var app = await PostgreSqlFixture.OpenAsync(db.AppConnection))
+        await using (var app = await HesDbFixture.OpenAsync(db.AppConnection))
         {
             const string Sql = "INSERT INTO hes.command_request (command_ref, mdm_command_id, meter_no, command_type, requested_at_utc, expires_at_utc, corr_id) VALUES (@r, @id, @m, @t, @req, @exp, @corr)";
             await app.ExecuteAsync(Sql, new { r = "CMD-T-1", id = 1L, m = "EM330001", t = "DISCONNECT", req = now.AddMinutes(-5), exp = (DateTime?)now.AddHours(1), corr = "c1" });
@@ -91,7 +90,7 @@ public sealed class LandingIntegrationTests(PostgreSqlFixture db)
         var outcomes = await new CommandExecutor(ctx, NullLogger<CommandExecutor>.Instance).PollOnceAsync(CancellationToken.None);
         Assert.Equal(5, outcomes.Count);
 
-        await using var s = await PostgreSqlFixture.OpenAsync(db.HesConnection);
+        await using var s = await HesDbFixture.OpenAsync(db.HesConnection);
         var rows = (await s.QueryAsync<Data.CommandRow>("SELECT id, command_ref, meter_no, command_type, requested_at_utc, expires_at_utc, status, result_code, result_text, result_batch_ref, executed_at_utc, corr_id FROM hes.command_request WHERE command_ref LIKE 'CMD-T-%'"))
             .ToDictionary(r => r.CommandRef);
         Assert.Equal(("EXECUTED", "OK"), (rows["CMD-T-1"].Status, rows["CMD-T-1"].ResultCode));
@@ -117,14 +116,14 @@ public sealed class LandingIntegrationTests(PostgreSqlFixture db)
         var ctx = this.Context(340001, 440001, 2, 0);
         ctx.State.Settings = ctx.State.Settings with { CommandFailurePercent = 100 };
         await ctx.SyncFleetAsync(CancellationToken.None);
-        await using (var app = await PostgreSqlFixture.OpenAsync(db.AppConnection))
+        await using (var app = await HesDbFixture.OpenAsync(db.AppConnection))
         {
             await app.ExecuteAsync("INSERT INTO hes.command_request (command_ref, mdm_command_id, meter_no, command_type) VALUES ('CMD-F-1', 11, 'EM340001', 'DISCONNECT')");
         }
 
         var outcome = Assert.Single(await new CommandExecutor(ctx, NullLogger<CommandExecutor>.Instance).PollOnceAsync(CancellationToken.None));
         Assert.Equal(("FAILED", "COMM_FAILURE"), (outcome.Status, outcome.ResultCode));
-        await using var s = await PostgreSqlFixture.OpenAsync(db.HesConnection);
+        await using var s = await HesDbFixture.OpenAsync(db.HesConnection);
         Assert.Equal("CONNECTED", await s.ScalarAsync<string>("SELECT relay_state FROM hes.meter WHERE meter_no = 'EM340001'"));
     }
 
@@ -140,7 +139,7 @@ public sealed class LandingIntegrationTests(PostgreSqlFixture db)
             results[sc.Name] = await runner.RunAsync(sc.Name, "test", CancellationToken.None);
         }
 
-        await using var s = await PostgreSqlFixture.OpenAsync(db.HesConnection);
+        await using var s = await HesDbFixture.OpenAsync(db.HesConnection);
 
         // duplicate-message: the original, a copy with the same ID and a copy with a new ID, all with the same content.
         var dup = results["duplicate-message"];
@@ -208,9 +207,9 @@ public sealed class LandingIntegrationTests(PostgreSqlFixture db)
         Assert.Equal(30, first + second);
         Assert.True(await feed.StopFeedAsync(CancellationToken.None));
 
-        await using var s = await PostgreSqlFixture.OpenAsync(db.HesConnection);
+        await using var s = await HesDbFixture.OpenAsync(db.HesConnection);
         Assert.Equal(30, await s.ScalarAsync<long>("SELECT count(*) FROM hes.read_batch WHERE read_date = '2026-12-12' AND (meter_no LIKE 'EM36%' OR meter_no LIKE 'WM46%')"));
-        Assert.Equal(second, await s.ScalarAsync<long>("SELECT count(*) FROM hes.read_batch WHERE read_date = '2026-12-12' AND is_late AND (meter_no LIKE 'EM36%' OR meter_no LIKE 'WM46%')"));
+        Assert.Equal(second, await s.ScalarAsync<long>("SELECT count(*) FROM hes.read_batch WHERE read_date = '2026-12-12' AND is_late = @t AND (meter_no LIKE 'EM36%' OR meter_no LIKE 'WM46%')", new { t = true }));
         Assert.Equal(1, await s.ScalarAsync<long>("SELECT count(*) FROM hes.sim_run WHERE run_type = 'FEED' AND stopped_at_utc IS NOT NULL AND messages_sent = 30"));
 
         // A restarted feed does not resend what already landed.
@@ -241,7 +240,7 @@ public sealed class LandingIntegrationTests(PostgreSqlFixture db)
             Assert.All(rec, r => Assert.Equal("MATCHED", r.Result));
             Assert.Equal(baselineRows, rec.Count);
 
-            await using var s = await PostgreSqlFixture.OpenAsync(db.HesConnection);
+            await using var s = await HesDbFixture.OpenAsync(db.HesConnection);
             Assert.Equal(15, await s.ScalarAsync<long>("SELECT count(*) FROM hes.read_batch WHERE source_system = 'MIGRATION' AND batch_ref LIKE 'MIG-T01-%'"));
         }
         finally

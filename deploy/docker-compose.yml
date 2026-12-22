@@ -6,9 +6,14 @@
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile demo up -d --build
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile oidc up -d
 #
-# The Compose project name stays "advansys-mdms" and the database keeps container_name "mdms-db" and volume
-# "mdms-db-data", so `up -d db` reuses the existing local database container and its data.
-# To run an isolated copy beside it, use deploy/docker-compose.isolated.yml (different project, container and volume).
+# Container names are readable: MDMS-Web-App, MDMS-API, MDMS-Worker, MDMS-HES-Simulator, MDMS-Mock-Billing,
+# MDMS-Database, MDMS-Keycloak, and the one-shot jobs MDMS-Database-Init, MDMS-Admin-Bootstrap, MDMS-Demo-Seed,
+# MDMS-Keycloak-Init. MDMS_CONTAINER_PREFIX (default "MDMS") changes the prefix, so two copies can run side by side.
+# Docker names cannot contain spaces, so the words are joined with hyphens.
+# The Compose project name stays "advansys-mdms" and the database volume stays "mdms-db-data". A database container
+# created by an older version of this file under the name "mdms-db" is recreated as MDMS-Database on the next
+# `up`; the data stays in the volume.
+# To run an isolated copy beside it, use deploy/docker-compose.isolated.yml (different project, prefix and volume).
 #
 # Services:
 #   db, db-init, api, worker, frontend, admin-bootstrap   default
@@ -33,7 +38,7 @@ x-app-db: &app-db
 services:
   db:
     image: postgres:16-alpine
-    container_name: mdms-db
+    container_name: ${MDMS_CONTAINER_PREFIX:-MDMS}-Database
     environment:
       POSTGRES_DB: ${MDMS_DB_NAME:-mdms}
       POSTGRES_USER: ${MDMS_DB_SETUP_USER:-mdms_setup}
@@ -55,6 +60,7 @@ services:
   # then aligns the runtime login passwords with deploy/.env and runs `dbtool verify`.
   db-init:
     image: advansys-mdms/dbtool:${MDMS_IMAGE_TAG:-local}
+    container_name: ${MDMS_CONTAINER_PREFIX:-MDMS}-Database-Init
     build:
       context: ..
       dockerfile: deploy/docker/dbtool.Dockerfile
@@ -75,6 +81,7 @@ services:
 
   api:
     image: advansys-mdms/api:${MDMS_IMAGE_TAG:-local}
+    container_name: ${MDMS_CONTAINER_PREFIX:-MDMS}-API
     build:
       context: ..
       dockerfile: deploy/docker/api.Dockerfile
@@ -109,6 +116,7 @@ services:
   # Disabled by default so a restart does not reset a password that was changed in the application.
   admin-bootstrap:
     image: advansys-mdms/api:${MDMS_IMAGE_TAG:-local}
+    container_name: ${MDMS_CONTAINER_PREFIX:-MDMS}-Admin-Bootstrap
     depends_on:
       db-init:
         condition: service_completed_successfully
@@ -123,6 +131,7 @@ services:
 
   worker:
     image: advansys-mdms/worker:${MDMS_IMAGE_TAG:-local}
+    container_name: ${MDMS_CONTAINER_PREFIX:-MDMS}-Worker
     build:
       context: ..
       dockerfile: deploy/docker/worker.Dockerfile
@@ -149,6 +158,7 @@ services:
 
   frontend:
     image: advansys-mdms/frontend:${MDMS_IMAGE_TAG:-local}
+    container_name: ${MDMS_CONTAINER_PREFIX:-MDMS}-Web-App
     build:
       context: ..
       dockerfile: deploy/docker/frontend.Dockerfile
@@ -180,6 +190,7 @@ services:
   # Demo only. The simulator refuses to start when ASPNETCORE_ENVIRONMENT=Production unless explicitly allowed.
   hessim:
     image: advansys-mdms/hessim:${MDMS_IMAGE_TAG:-local}
+    container_name: ${MDMS_CONTAINER_PREFIX:-MDMS}-HES-Simulator
     profiles: ["demo"]
     build:
       context: ..
@@ -213,6 +224,7 @@ services:
   # Demo/test receiver for billing determinants. Never a production billing system.
   mockbilling:
     image: advansys-mdms/mockbilling:${MDMS_IMAGE_TAG:-local}
+    container_name: ${MDMS_CONTAINER_PREFIX:-MDMS}-Mock-Billing
     profiles: ["demo"]
     build:
       context: ..
@@ -239,6 +251,7 @@ services:
   # and refuses to run when MDMS_ENVIRONMENT=Production.
   demo-seed:
     image: advansys-mdms/demo-seed:${MDMS_IMAGE_TAG:-local}
+    container_name: ${MDMS_CONTAINER_PREFIX:-MDMS}-Demo-Seed
     profiles: ["demo"]
     build:
       context: ..
@@ -267,6 +280,7 @@ services:
   # Local OIDC testing only. Development mode, HTTP, in-memory database.
   keycloak:
     image: quay.io/keycloak/keycloak:26.4
+    container_name: ${MDMS_CONTAINER_PREFIX:-MDMS}-Keycloak
     profiles: ["oidc"]
     command: ["start-dev", "--import-realm", "--health-enabled=true"]
     environment:
@@ -295,6 +309,7 @@ services:
   # Sets passwords of the imported local Keycloak users from MDMS_KEYCLOAK_DEMO_PASSWORD.
   keycloak-init:
     image: quay.io/keycloak/keycloak:26.4
+    container_name: ${MDMS_CONTAINER_PREFIX:-MDMS}-Keycloak-Init
     profiles: ["oidc"]
     depends_on:
       keycloak:

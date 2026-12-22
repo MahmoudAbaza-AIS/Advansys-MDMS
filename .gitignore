@@ -22,6 +22,12 @@ test-results/
 .env
 .env.*
 !.env.example
+# Vite mode files hold only public VITE_* settings (no secrets) and are needed by `vite --mode <name>` in a clean
+# clone; ignoring them made the CI mock end-to-end job run against a missing API (Phase F, 2026-12-21).
+# Guarded by frontend/scripts/check-mode-files.mjs.
+!frontend/.env.mock
+!frontend/.env.api
+!frontend/.env.production
 appsettings.Development.local.json
 *.pfx
 *.key

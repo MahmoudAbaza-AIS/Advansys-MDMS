@@ -1,5 +1,4 @@
 using Advansys.Data;
-using Advansys.Data.PostgreSql;
 using Advansys.HesSim.Data;
 using Advansys.HesSim.Generation;
 using Advansys.HesSim.Options;
@@ -47,12 +46,7 @@ public sealed class SimContext
         this.State = new SimState(FeedSettings.From(options));
         if (!string.IsNullOrWhiteSpace(options.Database.ConnectionString))
         {
-            if (!string.Equals(options.Database.Provider, "PostgreSql", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new NotSupportedException($"Database provider '{options.Database.Provider}' is not implemented by the simulator; use PostgreSql.");
-            }
-
-            this.store = new HesStore(new SqlDb(new PostgreSqlModule(), options.Database.ConnectionString, options.Database.CommandTimeoutSeconds));
+            this.store = new HesStore(HesDatabase.Create(options.Database));
         }
     }
 

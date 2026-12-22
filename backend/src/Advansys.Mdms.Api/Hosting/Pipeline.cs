@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Advansys.Data;
 using Advansys.Mdms.Application.Common;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -49,7 +48,14 @@ public static partial class Pipeline
     /// <summary>Maps exceptions to RFC 9457 problem details with a stable <c>code</c>.</summary>
     public static IApplicationBuilder UseMdmsProblems(this IApplicationBuilder app)
     {
-        return app.UseExceptionHandler(b => b.Run(async ctx =>
+        // Every handled exception is logged here once: expected refusals (4xx AppException, unreadable request) at
+        // Information with status and code, anything else at Error with the exception. The framework's own
+        // "unhandled exception" diagnostic is suppressed, because it logged every 403/404/409 at Error with a stack
+        // trace (Phase F, decision 29 logging re-check, 2026-12-21).
+        return app.UseExceptionHandler(new ExceptionHandlerOptions
+        {
+            SuppressDiagnosticsCallback = _ => true,
+            ExceptionHandler = async ctx =>
         {
             var ex = ctx.Features.Get<IExceptionHandlerFeature>()?.Error;
             var corr = ctx.Items[CorrelationHeader] as string;
@@ -60,6 +66,15 @@ public static partial class Pipeline
             ProblemDetails problem;
             if (ex is AppException app)
             {
+                if (app.Status >= 500)
+                {
+                    Log.Unhandled(ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Mdms.Error"), app);
+                }
+                else
+                {
+                    Log.Refused(ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Mdms.Request"), app.Status, app.Code, ctx.Request.Method, ctx.Request.Path);
+                }
+
                 problem = new ProblemDetails { Status = app.Status, Title = app.Message, Type = "https://advansys.example/problems/" + app.Code };
                 problem.Extensions["code"] = app.Code;
                 if (app.Errors.Count > 0)
@@ -69,6 +84,7 @@ public static partial class Pipeline
             }
             else if (ex is BadHttpRequestException bad)
             {
+                Log.Refused(ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Mdms.Request"), 400, "bad_request", ctx.Request.Method, ctx.Request.Path);
                 problem = new ProblemDetails { Status = 400, Title = "The request could not be read.", Detail = bad.Message };
                 problem.Extensions["code"] = "bad_request";
             }
@@ -82,24 +98,17 @@ public static partial class Pipeline
             problem.Extensions["correlationId"] = corr;
             ctx.Response.StatusCode = problem.Status ?? 500;
             await ctx.Response.WriteAsJsonAsync(problem, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json").ConfigureAwait(false);
-        }));
+        },
+        });
     }
 
-    /// <summary>Readiness: the database answers within 3 seconds.</summary>
-    public static async Task<IResult> ReadyAsync(SqlDb db, CancellationToken ct)
+    /// <summary>Readiness: 200 when the database answers within 3 seconds, 503 otherwise. The probe lives in Infrastructure (ADR-0009).</summary>
+    public static async Task<IResult> ReadyAsync(IReadinessProbe probe, CancellationToken ct)
     {
-        try
-        {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(3));
-            await using var s = await db.OpenAsync(cts.Token).ConfigureAwait(false);
-            var version = await s.ScalarAsync<string>("SELECT MAX(model_version) FROM mdm.schema_version", null, cts.Token).ConfigureAwait(false);
-            return Results.Json(new { status = "Ready", database = "Up", schema = version });
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            return Results.Json(new { status = "NotReady", database = "Down", error = ex.GetType().Name }, statusCode: StatusCodes.Status503ServiceUnavailable);
-        }
+        var r = await probe.CheckAsync(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+        return r.Ready
+            ? Results.Json(new { status = "Ready", database = "Up", schema = r.SchemaVersion })
+            : Results.Json(new { status = "NotReady", database = "Down", error = r.Error }, statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 
     [GeneratedRegex("^[A-Za-z0-9._-]+$")]
